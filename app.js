@@ -22,6 +22,17 @@
 // Special template-select value for “Auto (best match)”
 const TEMPLATE_AUTO_ID = '__auto__';
 
+// Badge styles a template may ask for. The value becomes part of a class
+// attribute, so anything not listed here is ignored.
+const BADGE_STYLES = new Set([
+  'neutral',
+  'meta',
+  'info',
+  'location',
+  'money',
+  'status',
+]);
+
 /** @typedef {"Issue"|"RFI"|"Submittal"|"Generic"} RecordType */
 
 /**
@@ -2272,7 +2283,7 @@ function renderTemplateField(record, field) {
     if (!badgeText) return '';
 
     let styleClass = '';
-    if (field && field.style) {
+    if (BADGE_STYLES.has(field.style)) {
       styleClass = ` badge-${field.style}`;
     }
 
