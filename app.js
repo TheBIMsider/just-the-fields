@@ -652,64 +652,6 @@ async function addFiles(files) {
   renderGlobalSearch();
 }
 
-function addWorkflowActionsLite(record) {
-  if (!record || typeof record !== 'object') return;
-
-  const items = record?.payloads?.workflowactions?.items;
-  if (!Array.isArray(items) || items.length === 0) return;
-
-  const liteItems = items.map((a) => {
-    const actionName = a?.actionType?.name ?? '';
-    const purposeName = a?.purpose?.name ?? '';
-    const title =
-      actionName && purposeName
-        ? `${actionName} - ${purposeName}`
-        : actionName || purposeName || '';
-
-    const from = a?.from?.contact ?? null;
-
-    const to = Array.isArray(a?.to)
-      ? a.to.map((x) => x?.contact ?? x).filter(Boolean)
-      : [];
-
-    const attachments = Array.isArray(a?.files)
-      ? a.files.map((f) => {
-          if (!f || typeof f !== 'object') return f;
-
-          // Ensure chips can show a filename
-          const fileName =
-            f.fileName ??
-            f.filename ??
-            f.originalName ??
-            f.originalFilename ??
-            f.name ??
-            f.Name ??
-            null;
-
-          return fileName ? { ...f, fileName } : f;
-        })
-      : [];
-
-    return {
-      title,
-      date: a?.actionDate ?? null,
-      from,
-      to,
-      attachments,
-      remarks: a?.remarks ?? null,
-      response: a?.response ?? null,
-      isInProgress: a?.isInProgress ?? null,
-      reviewDueDate: a?.reviewDueDate ?? null,
-
-      // keep the raw id if someone needs it
-      id: a?.id ?? null,
-    };
-  });
-
-  record.payloads = record.payloads || {};
-  record.payloads.workflowactionsLite = { items: liteItems };
-}
-
 /**
  * Basic filter for JSON-ish files.
  * Accepts:
@@ -740,9 +682,6 @@ async function readAndParse(lf) {
 
     lf.json = JSON.parse(lf.text);
     lf.error = null;
-
-    // Add derived fields (non-breaking, additive)
-    addWorkflowActionsLite(lf.json);
 
     // Detect type...
     lf.recordType = detectRecordType(lf.json);
@@ -2305,7 +2244,7 @@ function renderTemplateField(record, field) {
   }
 
   // NEW: Template-driven array rendering (array cards) when a field defines sub-fields.
-  // This is how we can render workflowactionsLite as readable cards without raw JSON.
+  // This is how arrays such as comments or attachments render as readable cards.
   const cardItems =
     Array.isArray(field.fields) && field.fields.length ? asArray(value) : [];
 
