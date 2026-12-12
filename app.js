@@ -380,9 +380,16 @@ function init() {
     renderViewer();
   });
 
+  // Record search only moves the highlights, so open sections stay open. The
+  // query is set at once, so a search still waiting when the viewer is redrawn
+  // or cleared reads the current one.
+  const applySearchDebounced = makeDebouncedInputHandler(
+    () => applySearchToViewer(),
+    200,
+  );
   els.searchInput.addEventListener('input', () => {
     state.searchQuery = els.searchInput.value.trim();
-    renderViewer();
+    applySearchDebounced();
   });
 
   // Global Search (left panel)
@@ -410,7 +417,7 @@ function init() {
 
   els.includeCollapsedToggle.addEventListener('change', () => {
     state.includeCollapsedInSearch = els.includeCollapsedToggle.checked;
-    renderViewer();
+    applySearchToViewer();
   });
 
   els.pathToggle.addEventListener('change', () => {
