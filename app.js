@@ -135,7 +135,7 @@ const state = {
   theme: 'light',
 
   // Dataset mode UI state per file (Session 6)
-  /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string }>} */
+  /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string, carryToRecords?: boolean }>} */
   datasetUiByFileId: {},
 
   // Templates (Session 10)
@@ -536,6 +536,7 @@ function init() {
     };
     entry.jumpIndex = idx1 - 1; // store as 0-based
     entry.lastJumpInput = rawStr; // keep what the user typed visible
+    entry.carryToRecords = true;
     state.datasetUiByFileId[lf.id] = entry;
 
     // Keep the value stable (esp. after we re-render)
@@ -1062,12 +1063,17 @@ function onGlobalHitActivate(el) {
 
     state.datasetUiByFileId[fileId].jumpIndex = rowIndex;
     state.datasetUiByFileId[fileId].lastJumpInput = String(rowIndex + 1);
+    state.datasetUiByFileId[fileId].carryToRecords = true;
   } else {
     // Records mode and record selection
     state.viewModeByFileId[fileId] = 'records';
     state.selectedRecordIndexByFileId[fileId] = Number.isFinite(recordIndex)
       ? recordIndex
       : 0;
+
+    // The clicked record wins over a jump not yet carried over
+    const dsEntry = state.datasetUiByFileId[fileId];
+    if (dsEntry) dsEntry.carryToRecords = false;
   }
 
   // Re-render viewer + file list
@@ -1331,6 +1337,22 @@ function renderViewer() {
       records = [lf.json];
       sourcePath = '$';
     } else {
+      // A row jumped to in Dataset mode becomes the selected record. This
+      // happens once, so that later picks in the dropdown are kept.
+      const dsEntry = state.datasetUiByFileId[lf.id];
+      if (
+        dsEntry?.carryToRecords &&
+        Number.isFinite(dsEntry.jumpIndex) &&
+        records.length
+      ) {
+        state.selectedRecordIndexByFileId[lf.id] = clamp(
+          dsEntry.jumpIndex,
+          0,
+          records.length - 1,
+        );
+        dsEntry.carryToRecords = false;
+      }
+
       const hasMany = records.length > 1;
       els.recordSelect.disabled = !hasMany;
 
@@ -1438,14 +1460,6 @@ function renderViewer() {
 
     els.viewer.innerHTML = renderDatasetView(lf.json, lf.id);
   } else {
-    // If we are leaving Dataset mode and we had a jumped row selected,
-    // keep Records mode aligned to that same row.
-    const dsEntry = state.datasetUiByFileId?.[lf.id];
-    if (dsEntry && Number.isFinite(dsEntry.jumpIndex) && records.length) {
-      const safe = clamp(dsEntry.jumpIndex, 0, records.length - 1);
-      state.selectedRecordIndexByFileId[lf.id] = safe;
-    }
-
     // Disable dataset controls
     if (els.datasetFilter) els.datasetFilter.disabled = true;
     if (els.datasetJump) els.datasetJump.disabled = true;
