@@ -657,6 +657,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 
 .dataset-bar {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   padding: 6px 8px;
@@ -739,6 +740,14 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   flex-wrap: wrap;
 }
 
+/* Too narrow for the title and the controls side by side */
+@media (max-width: 520px) {
+  .viewer-toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+}
+
 .record-picker,
 .mode-picker {
   display: inline-flex;
@@ -757,6 +766,8 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 
 .record-picker select,
 .mode-picker select {
+  min-width: 0;
+  max-width: 100%;
   border-radius: 10px;
   border: 1px solid var(--control-border);
   background: var(--control-bg);
@@ -804,6 +815,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 /* Labeled search group (Record search) */
 .search-group {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 8px;
   padding: 6px 10px;
@@ -825,6 +837,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   color: var(--text);
   font-size: 13px;
   width: 320px;
+  min-width: 0;
 }
 
 .search-group input::placeholder {
