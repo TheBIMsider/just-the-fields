@@ -91,6 +91,8 @@ const els = {
   templateSelect: document.getElementById('templateSelect'),
 
   clearBtn: document.getElementById('clearBtn'),
+  clearFilesBtn: document.getElementById('clearFilesBtn'),
+  fileListActions: document.getElementById('fileListActions'),
 
   // Global Search (left panel)
   globalSearchToggle: document.getElementById('globalSearchToggle'),
@@ -410,7 +412,19 @@ function init() {
     renderViewer();
   });
 
-  els.clearBtn.addEventListener('click', clearAll);
+  // Clear drops the template selection only; "Clear files" removes the files.
+  // Both buttons become unavailable once used, so focus moves on.
+  els.clearBtn.addEventListener('click', () => {
+    state.activeTemplateId = null;
+    renderTemplateSelect();
+    renderViewer();
+    els.templateSelect.focus();
+  });
+
+  els.clearFilesBtn.addEventListener('click', () => {
+    clearAll();
+    els.dropZone.focus();
+  });
 
   // Templates (Session 10)
   if (els.uploadTemplateBtn && els.templateInput) {
@@ -764,7 +778,6 @@ function setActiveFile(id) {
     state.viewModeByFileId[id] = 'auto';
   }
 
-  els.clearBtn.disabled = state.files.length === 0;
   syncViewerControlsEnabled();
 
   // Keep toggle UI in sync with state
@@ -812,13 +825,36 @@ function clearAll() {
   state.globalSearch.results = [];
   state.globalSearch.isOpen = false;
 
-  // Clear Global Search UI inputs and panel
+  // Clear Global Search UI inputs and close the panel
   if (els.globalSearchInput) els.globalSearchInput.value = '';
   if (els.globalSearchResults) els.globalSearchResults.innerHTML = '';
-  if (els.globalSearchMeta) els.globalSearchMeta.textContent = 'Closed';
+  renderGlobalSearch();
 
+  // Put the viewer controls back to how they look on a fresh load
   els.includeCollapsedToggle.checked = false;
   els.pathToggle.checked = false;
+  els.rawToggle.checked = false;
+  els.searchInput.value = '';
+  if (els.modeSelect) els.modeSelect.value = 'auto';
+  // Dataset view hides or relabels the record search controls
+  els.searchInput.placeholder = 'Search fields, paths, values...';
+  [els.recordSearchGroup, els.includeCollapsedLabel].forEach((node) => {
+    if (!node) return;
+    node.hidden = false;
+    node.classList.remove('is-disabled');
+  });
+
+  if (els.datasetBar) els.datasetBar.hidden = true;
+  [
+    els.datasetFilter,
+    els.datasetJump,
+    els.datasetGoBtn,
+    els.datasetResetBtn,
+  ].forEach((control) => {
+    if (!control) return;
+    control.value = '';
+    control.disabled = true;
+  });
 
   els.recordSelect.innerHTML = `<option value="0">1</option>`;
 
@@ -827,11 +863,12 @@ function clearAll() {
   renderFileList();
   renderViewer();
   syncViewerControlsEnabled();
-  els.clearBtn.disabled = true;
 }
 
 /** Render file list panel. */
 function renderFileList() {
+  els.fileListActions.hidden = state.files.length === 0;
+
   if (state.files.length === 0) {
     els.fileList.innerHTML = `<div class="empty-state">No files loaded yet.</div>`;
     return;
@@ -4449,6 +4486,7 @@ function renderTemplateSelect() {
 
   els.templateSelect.innerHTML = options;
   els.templateSelect.value = state.activeTemplateId || '';
+  els.clearBtn.disabled = !state.activeTemplateId;
 }
 
 /* ------------------------------------------------------------

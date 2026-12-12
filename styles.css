@@ -568,6 +568,13 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   font-size: 12px;
 }
 
+/* Sits above the list, lined up with the drop zone. No display value here,
+   so the hidden attribute keeps working. */
+.file-list-actions {
+  margin: 0 14px;
+  text-align: right;
+}
+
 .file-list {
   padding: 0 6px 10px;
 }
