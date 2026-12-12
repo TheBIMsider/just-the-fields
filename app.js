@@ -22,6 +22,9 @@
 // Special template-select value for “Auto (best match)”
 const TEMPLATE_AUTO_ID = '__auto__';
 
+// Most results Global Search lists. It says so when there are more.
+const GLOBAL_SEARCH_MAX_RESULTS = 200;
+
 // Badge styles a template may ask for. The value becomes part of a class
 // attribute, so anything not listed here is ignored.
 const BADGE_STYLES = new Set([
@@ -959,9 +962,11 @@ function renderGlobalSearch() {
 
   // Meta text
   const q = (state.globalSearch.query || '').trim();
-  const count = Array.isArray(state.globalSearch.results)
-    ? state.globalSearch.results.length
-    : 0;
+  const results = Array.isArray(state.globalSearch.results)
+    ? state.globalSearch.results
+    : [];
+  const count = results.length;
+  const cutOff = count > GLOBAL_SEARCH_MAX_RESULTS;
 
   if (!open) {
     els.globalSearchMeta.textContent = 'Closed';
@@ -970,6 +975,8 @@ function renderGlobalSearch() {
 
   if (!q) {
     els.globalSearchMeta.textContent = 'Type to search';
+  } else if (cutOff) {
+    els.globalSearchMeta.textContent = `First ${GLOBAL_SEARCH_MAX_RESULTS} results`;
   } else {
     els.globalSearchMeta.textContent = `${count} result${
       count === 1 ? '' : 's'
@@ -991,7 +998,12 @@ function renderGlobalSearch() {
     return;
   }
 
-  const html = state.globalSearch.results
+  const notice = cutOff
+    ? `<div class="global-hit-empty">Showing the first ${GLOBAL_SEARCH_MAX_RESULTS} matching records and rows. Later files may not appear. Make the search more specific.</div>`
+    : '';
+
+  const html = results
+    .slice(0, GLOBAL_SEARCH_MAX_RESULTS)
     .map((r) => {
       const kind = r.kind === 'dataset' ? 'Dataset row' : 'Record';
       const preview = r.hitPreview ? escapeHtml(r.hitPreview) : '';
@@ -1019,7 +1031,7 @@ function renderGlobalSearch() {
     })
     .join('');
 
-  els.globalSearchResults.innerHTML = html;
+  els.globalSearchResults.innerHTML = notice + html;
 
   // Click + keyboard open
   els.globalSearchResults
@@ -1090,6 +1102,8 @@ function onGlobalHitActivate(el) {
 /**
  * Global search across all uploaded files.
  * Includes Dataset rows (large flat arrays) and Records (everything else).
+ * Returns at most one result past GLOBAL_SEARCH_MAX_RESULTS, so the caller
+ * can tell that there are more.
  * @param {string} query
  */
 function globalSearchAll(query) {
@@ -1097,7 +1111,6 @@ function globalSearchAll(query) {
   if (!q) return [];
 
   const results = [];
-  const HARD_MAX = 200;
 
   for (const lf of state.files) {
     if (!lf || lf.error || lf.json == null) continue;
@@ -1122,7 +1135,7 @@ function globalSearchAll(query) {
           hitPreview: hit.preview,
         });
 
-        if (results.length >= HARD_MAX) return results;
+        if (results.length > GLOBAL_SEARCH_MAX_RESULTS) return results;
       }
       continue;
     }
@@ -1145,7 +1158,7 @@ function globalSearchAll(query) {
         hitPreview: hit.preview,
       });
 
-      if (results.length >= HARD_MAX) return results;
+      if (results.length > GLOBAL_SEARCH_MAX_RESULTS) return results;
     }
   }
 
@@ -1168,22 +1181,18 @@ function safeBuildLabel(recordType, rec, idx) {
 
 /**
  * Find the first matching value in an object/array tree.
- * Bounded so a single giant file cannot lock the browser.
+ * Reads every value until it finds one.
  * @param {any} obj
  * @param {string} needleLower
  * @returns {{ path: string, preview: string } | null}
  */
 function findFirstHit(obj, needleLower) {
-  const MAX_NODES = 4000;
-  let visited = 0;
-
   function clip(s, max = 90) {
     const str = String(s);
     return str.length > max ? str.slice(0, max - 1) + '…' : str;
   }
 
   function walk(v, path) {
-    if (visited++ > MAX_NODES) return null;
     if (v == null) return null;
 
     const t = typeof v;
