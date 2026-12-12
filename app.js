@@ -91,6 +91,9 @@ const els = {
   // Templates (Session 10)
   templateInput: document.getElementById('templateInput'),
   uploadTemplateBtn: document.getElementById('uploadTemplateBtn'),
+  templateErrors: document.getElementById('templateErrors'),
+  templateErrorList: document.getElementById('templateErrorList'),
+  dismissTemplateErrorsBtn: document.getElementById('dismissTemplateErrorsBtn'),
   templateSelect: document.getElementById('templateSelect'),
 
   clearBtn: document.getElementById('clearBtn'),
@@ -427,6 +430,11 @@ function init() {
   els.clearFilesBtn.addEventListener('click', () => {
     clearAll();
     els.dropZone.focus();
+  });
+
+  els.dismissTemplateErrorsBtn.addEventListener('click', () => {
+    showTemplateErrors([]);
+    els.uploadTemplateBtn.focus();
   });
 
   // Templates (Session 10)
@@ -4006,6 +4014,8 @@ function stripJsoncComments(input) {
           i += 2;
           break;
         }
+        // Keep line breaks so parse errors report the right line
+        if (input[i] === '\n') out += '\n';
         i++;
       }
       continue;
@@ -4104,22 +4114,27 @@ function validateTemplate(t) {
 
 /**
  * Add template files to state.
- * Accepts .json and .jsonc. Invalid templates are ignored with console warnings.
+ * Accepts .json and .jsonc. Files that do not load are listed on screen with
+ * the reason.
  * @param {File[]} files
  */
 async function addTemplateFiles(files) {
-  const candidates = files.filter((f) => {
+  if (!files.length) return;
+
+  const errors = [];
+
+  for (const f of files) {
     const n = f.name.toLowerCase();
-    return (
+    const isTemplateType =
       n.endsWith('.json') ||
       n.endsWith('.jsonc') ||
-      f.type === 'application/json'
-    );
-  });
+      f.type === 'application/json';
 
-  if (!candidates.length) return;
+    if (!isTemplateType) {
+      errors.push({ name: f.name, reason: 'Not a .json or .jsonc file.' });
+      continue;
+    }
 
-  for (const f of candidates) {
     try {
       const raw = await f.text();
       const parsed = parseJsonOrJsonc(raw);
@@ -4127,6 +4142,7 @@ async function addTemplateFiles(files) {
       const v = validateTemplate(parsed);
       if (!v.ok) {
         console.warn(`JTF: Template rejected (${f.name}): ${v.error}`);
+        errors.push({ name: f.name, reason: v.error });
         continue;
       }
 
@@ -4145,11 +4161,27 @@ async function addTemplateFiles(files) {
       }
     } catch (err) {
       console.warn(`JTF: Template failed to load (${f.name}):`, err);
-      continue;
+      errors.push({ name: f.name, reason: buildJsonErrorMessage(err) });
     }
   }
 
   renderTemplateSelect();
+  showTemplateErrors(errors);
+}
+
+/**
+ * List the templates that did not load. An empty list hides the message.
+ * @param {{ name: string, reason: string }[]} errors
+ */
+function showTemplateErrors(errors) {
+  els.templateErrorList.replaceChildren(
+    ...errors.map((e) => {
+      const li = document.createElement('li');
+      li.textContent = `${e.name}: ${e.reason}`;
+      return li;
+    }),
+  );
+  els.templateErrors.hidden = errors.length === 0;
 }
 
 /** Refresh the Template dropdown UI from state. */

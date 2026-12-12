@@ -575,6 +575,25 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   text-align: right;
 }
 
+/* No display here: it would override the hidden attribute */
+.template-errors {
+  color: var(--danger);
+  font-size: 12px;
+  text-align: right;
+}
+
+.template-errors ul {
+  margin: 0 0 6px;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.template-errors li + li {
+  margin-top: 6px;
+}
+
 .file-list {
   padding: 0 6px 10px;
 }

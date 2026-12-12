@@ -28,6 +28,8 @@ If you are not seeing template effects, first check your mode.
 3. Upload the template back into JTF.
 4. Select it in the Template dropdown.
 
+If a template does not load, JTF shows its file name and the reason below the Templates buttons.
+
 Tip: If your browser shows the JSON instead of downloading it, use Save As and store it locally.
 
 ## 3) Template anatomy (what’s inside)

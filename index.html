@@ -118,6 +118,14 @@
 
           <!-- Small hint for first-time users -->
           <div class="files-subtitle">Templates apply in Records mode.</div>
+
+          <!-- Templates from the last upload that did not load -->
+          <div id="templateErrors" class="template-errors" role="alert" hidden>
+            <ul id="templateErrorList"></ul>
+            <button id="dismissTemplateErrorsBtn" class="mini-btn" type="button">
+              Dismiss
+            </button>
+          </div>
         </div>
 
         <!-- Global Search (search across ALL uploaded files, regardless of mode) -->
