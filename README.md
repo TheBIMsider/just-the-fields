@@ -138,6 +138,7 @@ Global search lets you find values **across all uploaded JSON files**, regardles
 - Does not depend on templates or selected mode
 - Results show which file and record (or dataset row) matched
 - Clicking a result jumps directly to that location
+- Lists up to 200 results, and says so when there are more
 
 Global search is designed for discovery:
 use it to answer “where does this value exist?”

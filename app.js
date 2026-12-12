@@ -22,6 +22,20 @@
 // Special template-select value for “Auto (best match)”
 const TEMPLATE_AUTO_ID = '__auto__';
 
+// Most results Global Search lists. It says so when there are more.
+const GLOBAL_SEARCH_MAX_RESULTS = 200;
+
+// Badge styles a template may ask for. The value becomes part of a class
+// attribute, so anything not listed here is ignored.
+const BADGE_STYLES = new Set([
+  'neutral',
+  'meta',
+  'info',
+  'location',
+  'money',
+  'status',
+]);
+
 /** @typedef {"Issue"|"RFI"|"Submittal"|"Generic"} RecordType */
 
 /**
@@ -77,9 +91,14 @@ const els = {
   // Templates (Session 10)
   templateInput: document.getElementById('templateInput'),
   uploadTemplateBtn: document.getElementById('uploadTemplateBtn'),
+  templateErrors: document.getElementById('templateErrors'),
+  templateErrorList: document.getElementById('templateErrorList'),
+  dismissTemplateErrorsBtn: document.getElementById('dismissTemplateErrorsBtn'),
   templateSelect: document.getElementById('templateSelect'),
 
   clearBtn: document.getElementById('clearBtn'),
+  clearFilesBtn: document.getElementById('clearFilesBtn'),
+  fileListActions: document.getElementById('fileListActions'),
 
   // Global Search (left panel)
   globalSearchToggle: document.getElementById('globalSearchToggle'),
@@ -122,7 +141,7 @@ const state = {
   theme: 'light',
 
   // Dataset mode UI state per file (Session 6)
-  /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string }>} */
+  /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string, carryToRecords?: boolean }>} */
   datasetUiByFileId: {},
 
   // Templates (Session 10)
@@ -399,7 +418,24 @@ function init() {
     renderViewer();
   });
 
-  els.clearBtn.addEventListener('click', clearAll);
+  // Clear drops the template selection only; "Clear files" removes the files.
+  // Both buttons become unavailable once used, so focus moves on.
+  els.clearBtn.addEventListener('click', () => {
+    state.activeTemplateId = null;
+    renderTemplateSelect();
+    renderViewer();
+    els.templateSelect.focus();
+  });
+
+  els.clearFilesBtn.addEventListener('click', () => {
+    clearAll();
+    els.dropZone.focus();
+  });
+
+  els.dismissTemplateErrorsBtn.addEventListener('click', () => {
+    showTemplateErrors([]);
+    els.uploadTemplateBtn.focus();
+  });
 
   // Templates (Session 10)
   if (els.uploadTemplateBtn && els.templateInput) {
@@ -511,6 +547,7 @@ function init() {
     };
     entry.jumpIndex = idx1 - 1; // store as 0-based
     entry.lastJumpInput = rawStr; // keep what the user typed visible
+    entry.carryToRecords = true;
     state.datasetUiByFileId[lf.id] = entry;
 
     // Keep the value stable (esp. after we re-render)
@@ -623,64 +660,6 @@ async function addFiles(files) {
   renderGlobalSearch();
 }
 
-function addWorkflowActionsLite(record) {
-  if (!record || typeof record !== 'object') return;
-
-  const items = record?.payloads?.workflowactions?.items;
-  if (!Array.isArray(items) || items.length === 0) return;
-
-  const liteItems = items.map((a) => {
-    const actionName = a?.actionType?.name ?? '';
-    const purposeName = a?.purpose?.name ?? '';
-    const title =
-      actionName && purposeName
-        ? `${actionName} - ${purposeName}`
-        : actionName || purposeName || '';
-
-    const from = a?.from?.contact ?? null;
-
-    const to = Array.isArray(a?.to)
-      ? a.to.map((x) => x?.contact ?? x).filter(Boolean)
-      : [];
-
-    const attachments = Array.isArray(a?.files)
-      ? a.files.map((f) => {
-          if (!f || typeof f !== 'object') return f;
-
-          // Ensure chips can show a filename
-          const fileName =
-            f.fileName ??
-            f.filename ??
-            f.originalName ??
-            f.originalFilename ??
-            f.name ??
-            f.Name ??
-            null;
-
-          return fileName ? { ...f, fileName } : f;
-        })
-      : [];
-
-    return {
-      title,
-      date: a?.actionDate ?? null,
-      from,
-      to,
-      attachments,
-      remarks: a?.remarks ?? null,
-      response: a?.response ?? null,
-      isInProgress: a?.isInProgress ?? null,
-      reviewDueDate: a?.reviewDueDate ?? null,
-
-      // keep the raw id if someone needs it
-      id: a?.id ?? null,
-    };
-  });
-
-  record.payloads = record.payloads || {};
-  record.payloads.workflowactionsLite = { items: liteItems };
-}
-
 /**
  * Basic filter for JSON-ish files.
  * Accepts:
@@ -711,9 +690,6 @@ async function readAndParse(lf) {
 
     lf.json = JSON.parse(lf.text);
     lf.error = null;
-
-    // Add derived fields (non-breaking, additive)
-    addWorkflowActionsLite(lf.json);
 
     // Detect type...
     lf.recordType = detectRecordType(lf.json);
@@ -753,7 +729,6 @@ function setActiveFile(id) {
     state.viewModeByFileId[id] = 'auto';
   }
 
-  els.clearBtn.disabled = state.files.length === 0;
   syncViewerControlsEnabled();
 
   // Keep toggle UI in sync with state
@@ -801,13 +776,36 @@ function clearAll() {
   state.globalSearch.results = [];
   state.globalSearch.isOpen = false;
 
-  // Clear Global Search UI inputs and panel
+  // Clear Global Search UI inputs and close the panel
   if (els.globalSearchInput) els.globalSearchInput.value = '';
   if (els.globalSearchResults) els.globalSearchResults.innerHTML = '';
-  if (els.globalSearchMeta) els.globalSearchMeta.textContent = 'Closed';
+  renderGlobalSearch();
 
+  // Put the viewer controls back to how they look on a fresh load
   els.includeCollapsedToggle.checked = false;
   els.pathToggle.checked = false;
+  els.rawToggle.checked = false;
+  els.searchInput.value = '';
+  if (els.modeSelect) els.modeSelect.value = 'auto';
+  // Dataset view hides or relabels the record search controls
+  els.searchInput.placeholder = 'Search fields, paths, values...';
+  [els.recordSearchGroup, els.includeCollapsedLabel].forEach((node) => {
+    if (!node) return;
+    node.hidden = false;
+    node.classList.remove('is-disabled');
+  });
+
+  if (els.datasetBar) els.datasetBar.hidden = true;
+  [
+    els.datasetFilter,
+    els.datasetJump,
+    els.datasetGoBtn,
+    els.datasetResetBtn,
+  ].forEach((control) => {
+    if (!control) return;
+    control.value = '';
+    control.disabled = true;
+  });
 
   els.recordSelect.innerHTML = `<option value="0">1</option>`;
 
@@ -816,11 +814,12 @@ function clearAll() {
   renderFileList();
   renderViewer();
   syncViewerControlsEnabled();
-  els.clearBtn.disabled = true;
 }
 
 /** Render file list panel. */
 function renderFileList() {
+  els.fileListActions.hidden = state.files.length === 0;
+
   if (state.files.length === 0) {
     els.fileList.innerHTML = `<div class="empty-state">No files loaded yet.</div>`;
     return;
@@ -910,9 +909,11 @@ function renderGlobalSearch() {
 
   // Meta text
   const q = (state.globalSearch.query || '').trim();
-  const count = Array.isArray(state.globalSearch.results)
-    ? state.globalSearch.results.length
-    : 0;
+  const results = Array.isArray(state.globalSearch.results)
+    ? state.globalSearch.results
+    : [];
+  const count = results.length;
+  const cutOff = count > GLOBAL_SEARCH_MAX_RESULTS;
 
   if (!open) {
     els.globalSearchMeta.textContent = 'Closed';
@@ -921,6 +922,8 @@ function renderGlobalSearch() {
 
   if (!q) {
     els.globalSearchMeta.textContent = 'Type to search';
+  } else if (cutOff) {
+    els.globalSearchMeta.textContent = `First ${GLOBAL_SEARCH_MAX_RESULTS} results`;
   } else {
     els.globalSearchMeta.textContent = `${count} result${
       count === 1 ? '' : 's'
@@ -942,7 +945,12 @@ function renderGlobalSearch() {
     return;
   }
 
-  const html = state.globalSearch.results
+  const notice = cutOff
+    ? `<div class="global-hit-empty">Showing the first ${GLOBAL_SEARCH_MAX_RESULTS} matching records and rows. Later files may not appear. Make the search more specific.</div>`
+    : '';
+
+  const html = results
+    .slice(0, GLOBAL_SEARCH_MAX_RESULTS)
     .map((r) => {
       const kind = r.kind === 'dataset' ? 'Dataset row' : 'Record';
       const preview = r.hitPreview ? escapeHtml(r.hitPreview) : '';
@@ -970,7 +978,7 @@ function renderGlobalSearch() {
     })
     .join('');
 
-  els.globalSearchResults.innerHTML = html;
+  els.globalSearchResults.innerHTML = notice + html;
 
   // Click + keyboard open
   els.globalSearchResults
@@ -1014,12 +1022,17 @@ function onGlobalHitActivate(el) {
 
     state.datasetUiByFileId[fileId].jumpIndex = rowIndex;
     state.datasetUiByFileId[fileId].lastJumpInput = String(rowIndex + 1);
+    state.datasetUiByFileId[fileId].carryToRecords = true;
   } else {
     // Records mode and record selection
     state.viewModeByFileId[fileId] = 'records';
     state.selectedRecordIndexByFileId[fileId] = Number.isFinite(recordIndex)
       ? recordIndex
       : 0;
+
+    // The clicked record wins over a jump not yet carried over
+    const dsEntry = state.datasetUiByFileId[fileId];
+    if (dsEntry) dsEntry.carryToRecords = false;
   }
 
   // Re-render viewer + file list
@@ -1036,6 +1049,8 @@ function onGlobalHitActivate(el) {
 /**
  * Global search across all uploaded files.
  * Includes Dataset rows (large flat arrays) and Records (everything else).
+ * Returns at most one result past GLOBAL_SEARCH_MAX_RESULTS, so the caller
+ * can tell that there are more.
  * @param {string} query
  */
 function globalSearchAll(query) {
@@ -1043,7 +1058,6 @@ function globalSearchAll(query) {
   if (!q) return [];
 
   const results = [];
-  const HARD_MAX = 200;
 
   for (const lf of state.files) {
     if (!lf || lf.error || lf.json == null) continue;
@@ -1068,7 +1082,7 @@ function globalSearchAll(query) {
           hitPreview: hit.preview,
         });
 
-        if (results.length >= HARD_MAX) return results;
+        if (results.length > GLOBAL_SEARCH_MAX_RESULTS) return results;
       }
       continue;
     }
@@ -1091,7 +1105,7 @@ function globalSearchAll(query) {
         hitPreview: hit.preview,
       });
 
-      if (results.length >= HARD_MAX) return results;
+      if (results.length > GLOBAL_SEARCH_MAX_RESULTS) return results;
     }
   }
 
@@ -1114,22 +1128,18 @@ function safeBuildLabel(recordType, rec, idx) {
 
 /**
  * Find the first matching value in an object/array tree.
- * Bounded so a single giant file cannot lock the browser.
+ * Reads every value until it finds one.
  * @param {any} obj
  * @param {string} needleLower
  * @returns {{ path: string, preview: string } | null}
  */
 function findFirstHit(obj, needleLower) {
-  const MAX_NODES = 4000;
-  let visited = 0;
-
   function clip(s, max = 90) {
     const str = String(s);
     return str.length > max ? str.slice(0, max - 1) + '…' : str;
   }
 
   function walk(v, path) {
-    if (visited++ > MAX_NODES) return null;
     if (v == null) return null;
 
     const t = typeof v;
@@ -1196,21 +1206,6 @@ function renderViewer() {
     els.viewerMeta.textContent = `Detected: ${lf.recordType}${countText}${fromText}`;
   }
 
-  // If raw toggle is on, always show raw (even if parse failed).
-  if (state.showRaw) {
-    els.recordSelect.disabled = true;
-    const raw = lf.text || '';
-
-    els.viewer.innerHTML = `
-  <pre class="raw-json language-json"><code class="language-json">${escapeHtml(
-    raw,
-  )}</code></pre>
-`;
-
-    highlightJsonIn(els.viewer);
-    return;
-  }
-
   // Build record list and populate record selector if needed
   const parsedOk = !lf.error && lf.json != null;
   const userMode = state.viewModeByFileId?.[lf.id] || 'auto';
@@ -1261,6 +1256,32 @@ function renderViewer() {
     }
   }
 
+  // Dataset controls show, and work, only in Dataset mode
+  if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
+  [
+    els.datasetFilter,
+    els.datasetJump,
+    els.datasetGoBtn,
+    els.datasetResetBtn,
+  ].forEach((el) => {
+    if (el) el.disabled = !datasetMode;
+  });
+
+  // If raw toggle is on, always show raw (even if parse failed).
+  if (state.showRaw) {
+    els.recordSelect.disabled = true;
+    const raw = lf.text || '';
+
+    els.viewer.innerHTML = `
+  <pre class="raw-json language-json"><code class="language-json">${escapeHtml(
+    raw,
+  )}</code></pre>
+`;
+
+    highlightJsonIn(els.viewer);
+    return;
+  }
+
   let records = [];
   let sourcePath = null;
 
@@ -1268,11 +1289,6 @@ function renderViewer() {
     const extracted = extractRecords(lf.json);
     records = extracted.records || [];
     sourcePath = extracted.sourcePath;
-
-    // Toggle dataset bar vs record picker
-    if (els.datasetBar) {
-      els.datasetBar.hidden = !datasetMode;
-    }
 
     if (datasetMode) {
       // Dataset mode: record picker is not used
@@ -1283,6 +1299,22 @@ function renderViewer() {
       records = [lf.json];
       sourcePath = '$';
     } else {
+      // A row jumped to in Dataset mode becomes the selected record. This
+      // happens once, so that later picks in the dropdown are kept.
+      const dsEntry = state.datasetUiByFileId[lf.id];
+      if (
+        dsEntry?.carryToRecords &&
+        Number.isFinite(dsEntry.jumpIndex) &&
+        records.length
+      ) {
+        state.selectedRecordIndexByFileId[lf.id] = clamp(
+          dsEntry.jumpIndex,
+          0,
+          records.length - 1,
+        );
+        dsEntry.carryToRecords = false;
+      }
+
       const hasMany = records.length > 1;
       els.recordSelect.disabled = !hasMany;
 
@@ -1361,13 +1393,6 @@ function renderViewer() {
     : lf.json;
 
   if (datasetMode && Array.isArray(lf.json)) {
-    // Show + enable dataset controls
-    if (els.datasetBar) els.datasetBar.hidden = false;
-    if (els.datasetFilter) els.datasetFilter.disabled = false;
-    if (els.datasetJump) els.datasetJump.disabled = false;
-    if (els.datasetGoBtn) els.datasetGoBtn.disabled = false;
-    if (els.datasetResetBtn) els.datasetResetBtn.disabled = false;
-
     // Ensure state exists
     if (!state.datasetUiByFileId[lf.id]) {
       state.datasetUiByFileId[lf.id] = {
@@ -1390,21 +1415,6 @@ function renderViewer() {
 
     els.viewer.innerHTML = renderDatasetView(lf.json, lf.id);
   } else {
-    // If we are leaving Dataset mode and we had a jumped row selected,
-    // keep Records mode aligned to that same row.
-    const dsEntry = state.datasetUiByFileId?.[lf.id];
-    if (dsEntry && Number.isFinite(dsEntry.jumpIndex) && records.length) {
-      const safe = clamp(dsEntry.jumpIndex, 0, records.length - 1);
-      state.selectedRecordIndexByFileId[lf.id] = safe;
-    }
-
-    // Disable dataset controls
-    if (els.datasetFilter) els.datasetFilter.disabled = true;
-    if (els.datasetJump) els.datasetJump.disabled = true;
-    if (els.datasetGoBtn) els.datasetGoBtn.disabled = true;
-    if (els.datasetResetBtn) els.datasetResetBtn.disabled = true;
-    if (els.datasetBar) els.datasetBar.hidden = true;
-
     // Recompute idx/record AFTER syncing
     const recordIndex = state.selectedRecordIndexByFileId[lf.id] ?? 0;
     const activeRecord = records.length
@@ -2234,7 +2244,7 @@ function renderTemplateField(record, field) {
   }
 
   // NEW: Template-driven array rendering (array cards) when a field defines sub-fields.
-  // This is how we can render workflowactionsLite as readable cards without raw JSON.
+  // This is how arrays such as comments or attachments render as readable cards.
   const cardItems =
     Array.isArray(field.fields) && field.fields.length ? asArray(value) : [];
 
@@ -2272,7 +2282,7 @@ function renderTemplateField(record, field) {
     if (!badgeText) return '';
 
     let styleClass = '';
-    if (field && field.style) {
+    if (BADGE_STYLES.has(field.style)) {
       styleClass = ` badge-${field.style}`;
     }
 
@@ -2972,92 +2982,6 @@ function renderKVHtml(key, htmlValue, opts) {
   ].join('');
 }
 
-function renderKvListValue(arrValue, cfg) {
-  if (!Array.isArray(arrValue) || arrValue.length === 0) return '';
-
-  const c = cfg || {};
-  const itemKeyPath = String(c.itemKeyPath || 'Name').trim() || 'Name';
-
-  const valuePaths =
-    Array.isArray(c.valuePaths) && c.valuePaths.length
-      ? c.valuePaths.map((p) => String(p || '').trim()).filter(Boolean)
-      : ['TextValue', 'PredefinedValues.Name', 'PredefinedValues[0].Name'];
-
-  const maxItems = Number.isFinite(c.maxItems)
-    ? Math.max(1, Math.floor(c.maxItems))
-    : 6;
-
-  const showEmpty = Boolean(c.showEmpty);
-  const emptyText =
-    typeof c.emptyText === 'string' && c.emptyText.trim()
-      ? c.emptyText.trim()
-      : '(empty)';
-
-  const rows = [];
-
-  for (const item of arrValue) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-
-    const kRaw = getValueAtPath(item, itemKeyPath);
-    const key = kRaw == null ? '' : String(kRaw).trim();
-    if (!key) continue;
-
-    let val = null;
-
-    for (const vp of valuePaths) {
-      const v = getValueAtPath(item, vp);
-
-      // Handle dropdown values (arrays like PredefinedValues)
-      if (Array.isArray(v)) {
-        const names = v
-          .map((x) => (x && typeof x === 'object' ? (x.Name ?? x.name) : x))
-          .filter((x) => x != null)
-          .map((x) => String(x).trim())
-          .filter(Boolean);
-
-        if (names.length) {
-          val = names.join(', ');
-          break;
-        }
-        continue;
-      }
-
-      // Handle text value
-      if (v != null && String(v).trim() !== '') {
-        val = v;
-        break;
-      }
-    }
-
-    const finalText =
-      val == null || String(val).trim() === ''
-        ? showEmpty
-          ? emptyText
-          : ''
-        : String(val);
-
-    if (!finalText) continue;
-
-    rows.push(
-      [
-        `<div class="kvlist-row">`,
-        `<div class="kvlist-k" title="${escapeHtml(key)}">${escapeHtml(
-          key,
-        )}</div>`,
-        `<div class="kvlist-v${
-          finalText === emptyText ? ' is-empty' : ''
-        }">${escapeHtml(finalText)}</div>`,
-        `</div>`,
-      ].join(''),
-    );
-
-    if (rows.length >= maxItems) break;
-  }
-
-  if (!rows.length) return '';
-  return `<div class="kvlist">${rows.join('')}</div>`;
-}
-
 /**
  * Render an array-of-objects as key/value rows inside a single template field.
  * Designed for custom attribute arrays where each item has Name + (TextValue or PredefinedValues).
@@ -3152,189 +3076,6 @@ function renderKvListValue(arrValue, cfg) {
   }
 
   if (!rows.length) return '';
-  return `<div class="kvlist">${rows.join('')}</div>`;
-}
-
-/**
- * Render an array-of-objects as key/value rows inside a single template field.
- * Designed for attribute arrays where shape varies by record type.
- *
- * Supports showing empty values when showEmpty is true.
- *
- * @param {any} arrValue
- * @param {{
- *   itemKeyPath?: string,
- *   valuePaths?: string[],
- *   maxItems?: number,
- *   showEmpty?: boolean,
- *   emptyText?: string
- * }=} cfg
- * @returns {string} HTML (safe, generated by us)
- */
-function renderKvListValue(arrValue, cfg) {
-  if (!Array.isArray(arrValue) || arrValue.length === 0) return '';
-
-  const c = cfg || {};
-  const itemKeyPath = String(c.itemKeyPath || 'Name').trim() || 'Name';
-
-  // Default: text value OR predefined dropdown names
-  const valuePaths =
-    Array.isArray(c.valuePaths) && c.valuePaths.length
-      ? c.valuePaths.map((p) => String(p || '').trim()).filter(Boolean)
-      : ['TextValue', 'PredefinedValues.Name', 'PredefinedValues[0].Name'];
-
-  const maxItems = Number.isFinite(c.maxItems)
-    ? Math.max(1, Math.floor(c.maxItems))
-    : 6;
-
-  // New: show empties
-  const showEmpty = Boolean(c.showEmpty);
-  const emptyText =
-    typeof c.emptyText === 'string' && c.emptyText.trim()
-      ? c.emptyText.trim()
-      : '(empty)';
-
-  const rows = [];
-
-  for (const item of arrValue) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-
-    const kRaw = getValueAtPath(item, itemKeyPath);
-    const key = kRaw == null ? '' : String(kRaw).trim();
-    if (!key) continue;
-
-    // Find first “real” value using the configured paths.
-    let val = null;
-
-    for (const vp of valuePaths) {
-      const v = getValueAtPath(item, vp);
-
-      // Special handling: arrays like PredefinedValues (could be 0..n)
-      if (Array.isArray(v)) {
-        const names = v
-          .map((x) => (x && typeof x === 'object' ? (x.Name ?? x.name) : x))
-          .filter((x) => x != null)
-          .map((x) => String(x).trim())
-          .filter(Boolean);
-
-        if (names.length) {
-          val = names.join(', ');
-          break;
-        }
-        continue;
-      }
-
-      if (v != null && String(v).trim() !== '') {
-        val = v;
-        break;
-      }
-    }
-
-    // New behavior: show empty if enabled
-    const finalText =
-      val == null || String(val).trim() === ''
-        ? showEmpty
-          ? emptyText
-          : ''
-        : String(val);
-
-    if (!finalText) continue;
-
-    rows.push(
-      `<div class="kvlist-row">` +
-        `<div class="kvlist-k" title="${escapeHtml(key)}">${escapeHtml(
-          key,
-        )}</div>` +
-        `<div class="kvlist-v${
-          finalText === emptyText ? ' is-empty' : ''
-        }">${escapeHtml(finalText)}</div>` +
-        `</div>`,
-    );
-
-    if (rows.length >= maxItems) break;
-  }
-
-  if (!rows.length) return '';
-
-  return `<div class="kvlist">${rows.join('')}</div>`;
-}
-
-/**
- * Render an array-of-objects as key/value rows inside a single template field.
- // Default: text value OR predefined dropdown names
- *
- * @param {any} arrValue
- * @param {{
- *   itemKeyPath?: string,
- *   valuePaths?: string[],
- *   maxItems?: number
- * }=} cfg
- * @returns {string} HTML (safe, generated by us)
- */
-function renderKvListValue(arrValue, cfg) {
-  if (!Array.isArray(arrValue) || arrValue.length === 0) return '';
-
-  const c = cfg || {};
-  const itemKeyPath = String(c.itemKeyPath || 'Name').trim() || 'Name';
-
-  // Default: text value OR predefined dropdown names
-  const valuePaths =
-    Array.isArray(c.valuePaths) && c.valuePaths.length
-      ? c.valuePaths.map((p) => String(p || '').trim()).filter(Boolean)
-      : ['TextValue', 'PredefinedValues.Name', 'PredefinedValues[0].Name'];
-
-  const maxItems = Number.isFinite(c.maxItems) ? Math.max(1, c.maxItems) : 6;
-
-  const rows = [];
-
-  for (const item of arrValue) {
-    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
-
-    const kRaw = getValueAtPath(item, itemKeyPath);
-    const key = kRaw == null ? '' : String(kRaw).trim();
-    if (!key) continue;
-
-    // Find first “real” value using the configured paths.
-    let val = null;
-
-    for (const vp of valuePaths) {
-      const v = getValueAtPath(item, vp);
-
-      // Special handling: arrays like PredefinedValues (could be 0..n)
-      if (Array.isArray(v)) {
-        const names = v
-          .map((x) => (x && typeof x === 'object' ? (x.Name ?? x.name) : x))
-          .filter((x) => x != null)
-          .map((x) => String(x).trim())
-          .filter(Boolean);
-
-        if (names.length) {
-          val = names.join(', ');
-          break;
-        }
-        continue;
-      }
-
-      if (v != null && String(v).trim() !== '') {
-        val = v;
-        break;
-      }
-    }
-
-    if (val == null || String(val).trim() === '') continue;
-
-    rows.push(
-      `<div class="kvlist-row">` +
-        `<div class="kvlist-k">${escapeHtml(key)}</div>` +
-        `<div class="kvlist-v">${escapeHtml(String(val))}</div>` +
-        `</div>`,
-    );
-
-    if (rows.length >= maxItems) break;
-  }
-
-  if (!rows.length) return '';
-
   return `<div class="kvlist">${rows.join('')}</div>`;
 }
 
@@ -4265,6 +4006,8 @@ function stripJsoncComments(input) {
           i += 2;
           break;
         }
+        // Keep line breaks so parse errors report the right line
+        if (input[i] === '\n') out += '\n';
         i++;
       }
       continue;
@@ -4363,22 +4106,27 @@ function validateTemplate(t) {
 
 /**
  * Add template files to state.
- * Accepts .json and .jsonc. Invalid templates are ignored with console warnings.
+ * Accepts .json and .jsonc. Files that do not load are listed on screen with
+ * the reason.
  * @param {File[]} files
  */
 async function addTemplateFiles(files) {
-  const candidates = files.filter((f) => {
+  if (!files.length) return;
+
+  const errors = [];
+
+  for (const f of files) {
     const n = f.name.toLowerCase();
-    return (
+    const isTemplateType =
       n.endsWith('.json') ||
       n.endsWith('.jsonc') ||
-      f.type === 'application/json'
-    );
-  });
+      f.type === 'application/json';
 
-  if (!candidates.length) return;
+    if (!isTemplateType) {
+      errors.push({ name: f.name, reason: 'Not a .json or .jsonc file.' });
+      continue;
+    }
 
-  for (const f of candidates) {
     try {
       const raw = await f.text();
       const parsed = parseJsonOrJsonc(raw);
@@ -4386,6 +4134,7 @@ async function addTemplateFiles(files) {
       const v = validateTemplate(parsed);
       if (!v.ok) {
         console.warn(`JTF: Template rejected (${f.name}): ${v.error}`);
+        errors.push({ name: f.name, reason: v.error });
         continue;
       }
 
@@ -4404,11 +4153,27 @@ async function addTemplateFiles(files) {
       }
     } catch (err) {
       console.warn(`JTF: Template failed to load (${f.name}):`, err);
-      continue;
+      errors.push({ name: f.name, reason: buildJsonErrorMessage(err) });
     }
   }
 
   renderTemplateSelect();
+  showTemplateErrors(errors);
+}
+
+/**
+ * List the templates that did not load. An empty list hides the message.
+ * @param {{ name: string, reason: string }[]} errors
+ */
+function showTemplateErrors(errors) {
+  els.templateErrorList.replaceChildren(
+    ...errors.map((e) => {
+      const li = document.createElement('li');
+      li.textContent = `${e.name}: ${e.reason}`;
+      return li;
+    }),
+  );
+  els.templateErrors.hidden = errors.length === 0;
 }
 
 /** Refresh the Template dropdown UI from state. */
@@ -4438,6 +4203,7 @@ function renderTemplateSelect() {
 
   els.templateSelect.innerHTML = options;
   els.templateSelect.value = state.activeTemplateId || '';
+  els.clearBtn.disabled = !state.activeTemplateId;
 }
 
 /* ------------------------------------------------------------

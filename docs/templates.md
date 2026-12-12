@@ -28,6 +28,8 @@ If you are not seeing template effects, first check your mode.
 3. Upload the template back into JTF.
 4. Select it in the Template dropdown.
 
+If a template does not load, JTF shows its file name and the reason below the Templates buttons.
+
 Tip: If your browser shows the JSON instead of downloading it, use Save As and store it locally.
 
 ## 3) Template anatomy (what’s inside)
@@ -85,6 +87,30 @@ Common formats used in templates:
 
 `kvlist` resolves values in priority order.  
 If multiple value properties exist (for example dropdown values and text values), JTF chooses the first non-empty value.
+
+`kvlist` options:
+
+| Option        | Default                                                            | Meaning |
+| ------------- | ------------------------------------------------------------------ | ------- |
+| `itemKeyPath` | `Name`                                                             | Path, inside each item, of the row label. Items without one are skipped |
+| `valuePaths`  | `TextValue`, `PredefinedValues.Name`, `PredefinedValues[0].Name`   | Paths tried in order; the first non-empty value is shown. A path that points to an array joins its values |
+| `maxItems`    | `6`                                                                | Most rows shown. Later rows are left out |
+| `showEmpty`   | `false`                                                            | Also show rows that have no value |
+| `emptyText`   | `(empty)`                                                          | Text for those rows |
+
+Example:
+
+```json
+{
+  "path": "Properties",
+  "label": "Properties",
+  "format": "kvlist",
+  "valuePaths": ["TextValue", "PredefinedValues"],
+  "maxItems": 10,
+  "showEmpty": true,
+  "emptyText": "Not set"
+}
+```
 
 If a value is the wrong type for a format, the field is skipped.
 
