@@ -17,7 +17,8 @@ Drop in JSON files, explore them safely, search across uploads, and use template
 
 👉 https://thebimsider.github.io/just-the-fields/
 
-Runs entirely in your browser. No uploads. No installs.
+Runs entirely in your browser. No uploads. No installs.  
+A Content Security Policy blocks the viewer from connecting to other servers, so your files stay on your machine.
 
 ---
 
@@ -97,6 +98,8 @@ Because browsers restrict file access when opening files directly, use a small l
 2. Right-click `index.html`
 3. Select **Open with Live Server**
 
+The Content Security Policy blocks Live Server’s auto-reload, so refresh the page by hand after making changes.
+
 ### Option B: Python
 
 From the project folder:
@@ -129,6 +132,8 @@ Best for API responses and structured objects.
 - Templates control layout and record labels
 
 You can override the mode at any time.
+
+**Clear files** removes the loaded files and keeps your templates.
 
 ## Global search
 
@@ -179,7 +184,8 @@ Want the how-to? Start here: [Templates in JTF](docs/templates.md)
 - Click **Download** in the Templates panel to get a starter file
 - Or open the [starter templates page](https://thebimsider.github.io/just-the-fields/templates/index.html) (if it opens in your browser, use Save As)
 - Edit paths and labels (templates can be `.json` or `.jsonc`)
-- Upload the template back into JTF
+- Upload the template back into JTF. If it does not load, JTF shows its file name and the reason
+- Click **Clear** to remove the template selection. Your files stay loaded
 - Read the full guide: [Templates in JTF](docs/templates.md)
 
 Note: JSON exports that come in different shapes (Plain vs Combined) always require separate templates. If a template technically matches but shows little or no data, the most common cause is using the right template with the wrong export shape.
