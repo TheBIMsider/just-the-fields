@@ -735,6 +735,25 @@ function setActiveFile(id) {
   els.includeCollapsedToggle.checked = Boolean(state.includeCollapsedInSearch);
 }
 
+/**
+ * Show the controls that belong to Dataset mode, or those that belong to
+ * every other view. The dataset controls also work only in Dataset mode.
+ * @param {boolean} datasetMode
+ */
+function applyViewerMode(datasetMode) {
+  if (els.recordSearchGroup) els.recordSearchGroup.hidden = datasetMode;
+  if (els.includeCollapsedLabel) els.includeCollapsedLabel.hidden = datasetMode;
+  if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
+  [
+    els.datasetFilter,
+    els.datasetJump,
+    els.datasetGoBtn,
+    els.datasetResetBtn,
+  ].forEach((control) => {
+    if (control) control.disabled = !datasetMode;
+  });
+}
+
 /** Enable or disable viewer controls based on active file availability. */
 function syncViewerControlsEnabled() {
   const lf = getActiveFile();
@@ -787,25 +806,11 @@ function clearAll() {
   els.rawToggle.checked = false;
   els.searchInput.value = '';
   if (els.modeSelect) els.modeSelect.value = 'auto';
-  // Dataset view hides or relabels the record search controls
+  // Dataset view relabels the record search
   els.searchInput.placeholder = 'Search fields, paths, values...';
-  [els.recordSearchGroup, els.includeCollapsedLabel].forEach((node) => {
-    if (!node) return;
-    node.hidden = false;
-    node.classList.remove('is-disabled');
-  });
-
-  if (els.datasetBar) els.datasetBar.hidden = true;
-  [
-    els.datasetFilter,
-    els.datasetJump,
-    els.datasetGoBtn,
-    els.datasetResetBtn,
-  ].forEach((control) => {
-    if (!control) return;
-    control.value = '';
-    control.disabled = true;
-  });
+  applyViewerMode(false);
+  if (els.datasetFilter) els.datasetFilter.value = '';
+  if (els.datasetJump) els.datasetJump.value = '';
 
   els.recordSelect.innerHTML = `<option value="0">1</option>`;
 
@@ -1223,12 +1228,6 @@ function renderViewer() {
   // Records search is not applicable in Dataset Mode (dataset has its own filter)
   if (els.searchInput) {
     els.searchInput.disabled = datasetMode;
-    // Hide the record-search UI completely in Dataset mode
-    if (els.recordSearchGroup) els.recordSearchGroup.hidden = datasetMode;
-
-    if (els.recordSearchGroup) {
-      els.recordSearchGroup.classList.toggle('is-disabled', datasetMode);
-    }
 
     if (datasetMode) {
       // Clear any record-search state so we don't show stale highlights
@@ -1243,12 +1242,6 @@ function renderViewer() {
   // Include-collapsed is only relevant for record searching
   if (els.includeCollapsedToggle) {
     els.includeCollapsedToggle.disabled = datasetMode;
-    if (els.includeCollapsedLabel)
-      els.includeCollapsedLabel.hidden = datasetMode;
-
-    if (els.includeCollapsedLabel) {
-      els.includeCollapsedLabel.classList.toggle('is-disabled', datasetMode);
-    }
 
     if (datasetMode) {
       state.includeCollapsedInSearch = false;
@@ -1256,16 +1249,7 @@ function renderViewer() {
     }
   }
 
-  // Dataset controls show, and work, only in Dataset mode
-  if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
-  [
-    els.datasetFilter,
-    els.datasetJump,
-    els.datasetGoBtn,
-    els.datasetResetBtn,
-  ].forEach((el) => {
-    if (el) el.disabled = !datasetMode;
-  });
+  applyViewerMode(datasetMode);
 
   // If raw toggle is on, always show raw (even if parse failed).
   if (state.showRaw) {
