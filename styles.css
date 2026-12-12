@@ -56,6 +56,11 @@
   --badge-red-text: #dc2626;
 }
 
+/* Keep the hidden attribute working on elements whose class sets display */
+[hidden] {
+  display: none !important;
+}
+
 /* Dark theme overrides */
 html[data-theme='dark'] {
   --bg: #0b0f14;
@@ -575,7 +580,6 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   text-align: right;
 }
 
-/* No display here: it would override the hidden attribute */
 .template-errors {
   color: var(--danger);
   font-size: 12px;

@@ -1206,21 +1206,6 @@ function renderViewer() {
     els.viewerMeta.textContent = `Detected: ${lf.recordType}${countText}${fromText}`;
   }
 
-  // If raw toggle is on, always show raw (even if parse failed).
-  if (state.showRaw) {
-    els.recordSelect.disabled = true;
-    const raw = lf.text || '';
-
-    els.viewer.innerHTML = `
-  <pre class="raw-json language-json"><code class="language-json">${escapeHtml(
-    raw,
-  )}</code></pre>
-`;
-
-    highlightJsonIn(els.viewer);
-    return;
-  }
-
   // Build record list and populate record selector if needed
   const parsedOk = !lf.error && lf.json != null;
   const userMode = state.viewModeByFileId?.[lf.id] || 'auto';
@@ -1271,6 +1256,32 @@ function renderViewer() {
     }
   }
 
+  // Dataset controls show, and work, only in Dataset mode
+  if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
+  [
+    els.datasetFilter,
+    els.datasetJump,
+    els.datasetGoBtn,
+    els.datasetResetBtn,
+  ].forEach((el) => {
+    if (el) el.disabled = !datasetMode;
+  });
+
+  // If raw toggle is on, always show raw (even if parse failed).
+  if (state.showRaw) {
+    els.recordSelect.disabled = true;
+    const raw = lf.text || '';
+
+    els.viewer.innerHTML = `
+  <pre class="raw-json language-json"><code class="language-json">${escapeHtml(
+    raw,
+  )}</code></pre>
+`;
+
+    highlightJsonIn(els.viewer);
+    return;
+  }
+
   let records = [];
   let sourcePath = null;
 
@@ -1278,11 +1289,6 @@ function renderViewer() {
     const extracted = extractRecords(lf.json);
     records = extracted.records || [];
     sourcePath = extracted.sourcePath;
-
-    // Toggle dataset bar vs record picker
-    if (els.datasetBar) {
-      els.datasetBar.hidden = !datasetMode;
-    }
 
     if (datasetMode) {
       // Dataset mode: record picker is not used
@@ -1387,13 +1393,6 @@ function renderViewer() {
     : lf.json;
 
   if (datasetMode && Array.isArray(lf.json)) {
-    // Show + enable dataset controls
-    if (els.datasetBar) els.datasetBar.hidden = false;
-    if (els.datasetFilter) els.datasetFilter.disabled = false;
-    if (els.datasetJump) els.datasetJump.disabled = false;
-    if (els.datasetGoBtn) els.datasetGoBtn.disabled = false;
-    if (els.datasetResetBtn) els.datasetResetBtn.disabled = false;
-
     // Ensure state exists
     if (!state.datasetUiByFileId[lf.id]) {
       state.datasetUiByFileId[lf.id] = {
@@ -1416,13 +1415,6 @@ function renderViewer() {
 
     els.viewer.innerHTML = renderDatasetView(lf.json, lf.id);
   } else {
-    // Disable dataset controls
-    if (els.datasetFilter) els.datasetFilter.disabled = true;
-    if (els.datasetJump) els.datasetJump.disabled = true;
-    if (els.datasetGoBtn) els.datasetGoBtn.disabled = true;
-    if (els.datasetResetBtn) els.datasetResetBtn.disabled = true;
-    if (els.datasetBar) els.datasetBar.hidden = true;
-
     // Recompute idx/record AFTER syncing
     const recordIndex = state.selectedRecordIndexByFileId[lf.id] ?? 0;
     const activeRecord = records.length
