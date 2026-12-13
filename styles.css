@@ -1295,6 +1295,13 @@ mark.jtf-mark {
   border-radius: var(--radius);
 }
 
+/* Shown above a file too large to highlight */
+.raw-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
 /* Non-Prism usage (if any) */
 .raw-json:not([class*='language-']) {
   padding: 12px;

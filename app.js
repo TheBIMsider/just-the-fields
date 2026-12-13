@@ -25,6 +25,11 @@ const TEMPLATE_AUTO_ID = '__auto__';
 // Most results Global Search lists. It says so when there are more.
 const GLOBAL_SEARCH_MAX_RESULTS = 200;
 
+// Largest file, in characters, that Raw JSON view highlights. Highlighting
+// wraps every key and value in its own element, which freezes the page on
+// large files.
+const RAW_HIGHLIGHT_MAX_CHARS = 500 * 1024;
+
 // Badge styles a template may ask for. The value becomes part of a class
 // attribute, so anything not listed here is ignored.
 const BADGE_STYLES = new Set([
@@ -1274,14 +1279,19 @@ function renderViewer() {
   if (state.showRaw) {
     els.recordSelect.disabled = true;
     const raw = lf.text || '';
+    const highlight = raw.length <= RAW_HIGHLIGHT_MAX_CHARS;
+    const note = highlight
+      ? ''
+      : `<p class="raw-note">Syntax highlighting is off for files over ${RAW_HIGHLIGHT_MAX_CHARS / 1024} KB.</p>`;
 
     els.viewer.innerHTML = `
+  ${note}
   <pre class="raw-json language-json"><code class="language-json">${escapeHtml(
     raw,
   )}</code></pre>
 `;
 
-    highlightJsonIn(els.viewer);
+    if (highlight) highlightJsonIn(els.viewer);
     return;
   }
 
