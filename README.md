@@ -135,6 +135,15 @@ You can override the mode at any time.
 
 **Clear files** removes the loaded files and keeps your templates.
 
+## Viewer search and Raw JSON
+
+Viewer search highlights matches in the record you are looking at and keeps your open sections open.
+
+- With **Include collapsed** off, it finds only what is on screen
+- With **Include collapsed** on, it also searches everything inside collapsed sections
+
+**Raw JSON** shows the file as loaded. Syntax highlighting is turned off for files over 500 KB, so large files stay usable.
+
 ## Global search
 
 Global search lets you find values **across all uploaded JSON files**, regardless of how they are viewed.
