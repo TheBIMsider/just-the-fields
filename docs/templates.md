@@ -231,7 +231,7 @@ A cell is one line.
 | `chips`     | A row of badges                             |
 | `multiline` | The text on one line, cut off               |
 
-An object or array in any other format shows as a count, such as `3 items` or `2 keys`.
+In a `text` or `badge` column, an object or array shows as a count, such as `3 items` or `2 keys`. A `link` or `multiline` column leaves it empty.
 
 ### Which template a table uses
 
