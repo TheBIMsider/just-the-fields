@@ -820,6 +820,7 @@ function clearAll() {
   if (els.datasetJump) els.datasetJump.value = '';
 
   els.recordSelect.innerHTML = `<option value="0">1</option>`;
+  recordOptionsSource = null;
 
   els.recordSelect.disabled = true;
 
@@ -1189,6 +1190,14 @@ function findFirstHit(obj, needleLower) {
   return walk(obj, '');
 }
 
+/**
+ * What the multi-record dropdown was built from, or null when it lists
+ * something else. Labels depend on the file and the templates, and building
+ * them takes a while for a file with many records.
+ * @type {{ file: LoadedFile, templateId: string|null, templateCount: number } | null}
+ */
+let recordOptionsSource = null;
+
 /** Render main viewer based on active file and toggle state. */
 function renderViewer() {
   // A redraw replaces every body that was waiting to be built
@@ -1288,6 +1297,7 @@ function renderViewer() {
       // Dataset mode: record picker is not used
       els.recordSelect.disabled = true;
       els.recordSelect.innerHTML = `<option value="0">Dataset</option>`;
+      recordOptionsSource = null;
 
       // Treat the dataset as a single "record" for internal flow
       records = [lf.json];
@@ -1317,21 +1327,37 @@ function renderViewer() {
         const safeIdx = clamp(currentIdx, 0, records.length - 1);
         state.selectedRecordIndexByFileId[lf.id] = safeIdx;
 
-        // Multi-record labels: template-aware + match-aware
-        els.recordSelect.innerHTML = records
-          .map((rec, i) => {
-            const resolved = getTemplateForRecord(rec);
-            const tplForThisRecord = resolved ? resolved.templateObj : null;
+        // The file is compared as an object, since ids restart after Clear
+        // files. The template count is there because loading a template does
+        // not redraw the viewer.
+        const built = recordOptionsSource;
+        if (
+          built?.file !== lf ||
+          built.templateId !== state.activeTemplateId ||
+          built.templateCount !== state.templates.length
+        ) {
+          // Multi-record labels: template-aware + match-aware
+          els.recordSelect.innerHTML = records
+            .map((rec, i) => {
+              const resolved = getTemplateForRecord(rec);
+              const tplForThisRecord = resolved ? resolved.templateObj : null;
 
-            const label = buildRecordLabel(
-              lf.recordType,
-              rec,
-              i,
-              tplForThisRecord,
-            );
-            return `<option value="${i}">${escapeHtml(label)}</option>`;
-          })
-          .join('');
+              const label = buildRecordLabel(
+                lf.recordType,
+                rec,
+                i,
+                tplForThisRecord,
+              );
+              return `<option value="${i}">${escapeHtml(label)}</option>`;
+            })
+            .join('');
+
+          recordOptionsSource = {
+            file: lf,
+            templateId: state.activeTemplateId,
+            templateCount: state.templates.length,
+          };
+        }
 
         els.recordSelect.value = String(safeIdx);
       } else {
@@ -1351,11 +1377,13 @@ function renderViewer() {
         els.recordSelect.innerHTML = `<option value="0">${escapeHtml(
           label,
         )}</option>`;
+        recordOptionsSource = null;
       }
     }
   } else {
     els.recordSelect.disabled = true;
     els.recordSelect.innerHTML = `<option value="0">Record 1</option>`;
+    recordOptionsSource = null;
   }
 
   // v1 scaffold: this will become templated view.
