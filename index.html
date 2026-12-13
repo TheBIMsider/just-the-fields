@@ -232,11 +232,13 @@
                 <option value="auto">Auto</option>
                 <option value="dataset">Dataset</option>
                 <option value="records">Records</option>
+                <option value="table">Table</option>
               </select>
             </label>
 
             <label
               class="record-picker"
+              id="recordPicker"
               for="recordSelect"
               title="Choose which record you are viewing. Applies in Records mode only."
             >
@@ -327,7 +329,11 @@
               <span>Include collapsed</span>
             </label>
 
-            <label class="toggle" title="Show JSON paths in Generic view">
+            <label
+              class="toggle"
+              id="pathLabel"
+              title="Show JSON paths in Generic view"
+            >
               <input id="pathToggle" type="checkbox" disabled />
               <span>Paths</span>
             </label>

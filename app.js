@@ -80,6 +80,8 @@ const els = {
   modeSelect: document.getElementById('modeSelect'),
   downloadTemplateBtn: document.getElementById('downloadTemplateBtn'),
   recordSelect: document.getElementById('recordSelect'),
+  recordPicker: document.getElementById('recordPicker'),
+  pathLabel: document.getElementById('pathLabel'),
   searchInput: document.getElementById('searchInput'),
   recordSearchGroup: document.getElementById('recordSearchGroup'),
   includeCollapsedToggle: document.getElementById('includeCollapsedToggle'),
@@ -119,7 +121,7 @@ const els = {
   - files: loaded JSON files (each with extracted records + metadata)
   - activeFileId: which file is currently selected
   - selectedRecordIndexByFileId: record dropdown selection per file (Records mode)
-  - viewModeByFileId: per-file mode override (auto | dataset | records)
+  - viewModeByFileId: per-file mode override (auto | dataset | records | table)
   - templates + activeTemplateId: uploaded templates and current selection (None | Auto | explicit)
   - UI toggles: theme, showPaths, collapse behavior, search behavior
 */
@@ -133,8 +135,8 @@ const state = {
   /** @type {Record<number, number>} */
   selectedRecordIndexByFileId: {},
 
-  // Per-file viewer mode override: 'auto' | 'dataset' | 'records'
-  /** @type {Record<number, 'auto'|'dataset'|'records'>} */
+  // Per-file viewer mode override: 'auto' | 'dataset' | 'records' | 'table'
+  /** @type {Record<number, 'auto'|'dataset'|'records'|'table'>} */
   viewModeByFileId: {},
 
   searchQuery: '',
@@ -374,7 +376,7 @@ function init() {
 
       const v = els.modeSelect.value;
       state.viewModeByFileId[lf.id] =
-        v === 'dataset' || v === 'records' ? v : 'auto';
+        v === 'dataset' || v === 'records' || v === 'table' ? v : 'auto';
 
       renderViewer();
     });
@@ -748,13 +750,19 @@ function setActiveFile(id) {
 }
 
 /**
- * Show the controls that belong to Dataset mode, or those that belong to
- * every other view. The dataset controls also work only in Dataset mode.
+ * Show the controls that belong to the current mode. Table mode has no record
+ * to pick or search, and the dataset controls work only in Dataset mode.
  * @param {boolean} datasetMode
+ * @param {boolean} [tableMode]
  */
-function applyViewerMode(datasetMode) {
-  if (els.recordSearchGroup) els.recordSearchGroup.hidden = datasetMode;
-  if (els.includeCollapsedLabel) els.includeCollapsedLabel.hidden = datasetMode;
+function applyViewerMode(datasetMode, tableMode = false) {
+  const noRecordSearch = datasetMode || tableMode;
+  if (els.recordSearchGroup) els.recordSearchGroup.hidden = noRecordSearch;
+  if (els.includeCollapsedLabel) {
+    els.includeCollapsedLabel.hidden = noRecordSearch;
+  }
+  if (els.recordPicker) els.recordPicker.hidden = tableMode;
+  if (els.pathLabel) els.pathLabel.hidden = tableMode;
   if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
   [
     els.datasetFilter,
@@ -1245,7 +1253,7 @@ function renderViewer() {
     Array.isArray(lf.json) &&
     (userMode === 'dataset'
       ? true
-      : userMode === 'records'
+      : userMode === 'records' || userMode === 'table'
         ? false
         : autoDataset);
 
@@ -1273,7 +1281,10 @@ function renderViewer() {
     }
   }
 
-  applyViewerMode(datasetMode);
+  // Table mode is only ever the user's choice, and suits arrays and objects
+  const tableMode = !lf.error && userMode === 'table';
+
+  applyViewerMode(datasetMode, tableMode);
 
   // If raw toggle is on, always show raw (even if parse failed).
   if (state.showRaw) {
@@ -1292,6 +1303,14 @@ function renderViewer() {
 `;
 
     if (highlight) highlightJsonIn(els.viewer);
+    return;
+  }
+
+  // The table shows every record at once, so the record dropdown, templates and
+  // record search below do not apply to it
+  if (tableMode) {
+    els.recordSelect.disabled = true;
+    els.viewer.innerHTML = renderTableView(extractRecords(lf.json).records);
     return;
   }
 
@@ -4059,6 +4078,133 @@ function formatDateTime(value) {
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
   return d.toLocaleString();
+}
+
+/* ------------------------------------------------------------
+    Table view
+------------------------------------------------------------- */
+
+const TABLE_DEFAULT_COLUMNS = 12;
+const TABLE_CELL_MAX_CHARS = 120;
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Default columns: every key found in any record, in the order first seen. A
+ * nested object is split one level. A plain column is kept beside the split
+ * ones when a record holds some other value, or when there is nothing to split.
+ *
+ * A column keeps its key parts as a list, so a real key "user.name" is never
+ * read as "name" inside "user".
+ *
+ * @param {any[]} records
+ * @returns {{ parts: string[], label: string, hidden: boolean }[]}
+ */
+function buildTableColumns(records) {
+  /** @type {Map<string, { plain: boolean, subKeys: Set<string> }>} */
+  const keys = new Map();
+
+  for (const record of records) {
+    for (const key of Object.keys(record)) {
+      let info = keys.get(key);
+      if (!info) {
+        info = { plain: false, subKeys: new Set() };
+        keys.set(key, info);
+      }
+
+      const value = record[key];
+      if (isPlainObject(value)) {
+        for (const subKey of Object.keys(value)) info.subKeys.add(subKey);
+      } else if (value != null) {
+        info.plain = true;
+      }
+    }
+  }
+
+  const columnParts = [];
+  for (const [key, info] of keys) {
+    if (info.plain || info.subKeys.size === 0) columnParts.push([key]);
+    for (const subKey of info.subKeys) columnParts.push([key, subKey]);
+  }
+
+  return columnParts.map((parts, i) => ({
+    parts,
+    label: parts.map((part) => (part === '' ? '(empty key)' : part)).join('.'),
+    hidden: i >= TABLE_DEFAULT_COLUMNS,
+  }));
+}
+
+/**
+ * The text of one cell. Only the record's own keys are read, so a column such
+ * as "constructor" stays empty for a record that does not have it. A nested
+ * object in a column that is split is shown by the split columns, not here.
+ *
+ * @param {any} record
+ * @param {string[]} parts
+ * @param {Set<string>} splitKeys
+ */
+function tableCellText(record, parts, splitKeys) {
+  let value = record;
+  for (const part of parts) {
+    if (!value || !Object.prototype.hasOwnProperty.call(value, part)) return '';
+    // A split column reads inside an object only, never an array or a string
+    if (value !== record && !isPlainObject(value)) return '';
+    value = value[part];
+  }
+
+  if (value == null) return '';
+  if (Array.isArray(value)) {
+    return value.length === 1 ? '1 item' : `${value.length} items`;
+  }
+  if (typeof value === 'object') {
+    if (parts.length === 1 && splitKeys.has(parts[0])) return '';
+    const count = Object.keys(value).length;
+    return count === 1 ? '1 key' : `${count} keys`;
+  }
+  return safeOneLine(value, TABLE_CELL_MAX_CHARS);
+}
+
+/**
+ * One row per record, numbered as Records mode counts them.
+ * @param {any[]} records
+ */
+function renderTableView(records) {
+  if (!records.length) {
+    return `<div class="empty-state">No records to show</div>`;
+  }
+
+  const allColumns = buildTableColumns(records);
+  const splitKeys = new Set(
+    allColumns.filter((c) => c.parts.length > 1).map((c) => c.parts[0]),
+  );
+  const columns = allColumns.filter((c) => !c.hidden);
+
+  const head = columns
+    .map((c) => `<th scope="col">${escapeHtml(c.label)}</th>`)
+    .join('');
+
+  const body = records
+    .map((record, i) => {
+      const cells = columns
+        .map((c) => {
+          const text = tableCellText(record, c.parts, splitKeys);
+          return `<td>${escapeHtml(text)}</td>`;
+        })
+        .join('');
+      return `<tr><td class="table-num">${i + 1}</td>${cells}</tr>`;
+    })
+    .join('');
+
+  return `
+    <div class="table-scroll" tabindex="0" role="region" aria-label="Table of records">
+      <table class="record-table">
+        <thead><tr><th scope="col" class="table-num">#</th>${head}</tr></thead>
+        <tbody>${body}</tbody>
+      </table>
+    </div>
+  `;
 }
 
 // ===============================
