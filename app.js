@@ -25,6 +25,11 @@ const TEMPLATE_AUTO_ID = '__auto__';
 // Most results Global Search lists. It says so when there are more.
 const GLOBAL_SEARCH_MAX_RESULTS = 200;
 
+// Largest file, in characters, that Raw JSON view highlights. Highlighting
+// wraps every key and value in its own element, which freezes the page on
+// large files.
+const RAW_HIGHLIGHT_MAX_CHARS = 500 * 1024;
+
 // Badge styles a template may ask for. The value becomes part of a class
 // attribute, so anything not listed here is ignored.
 const BADGE_STYLES = new Set([
@@ -380,9 +385,16 @@ function init() {
     renderViewer();
   });
 
+  // Record search only moves the highlights, so open sections stay open. The
+  // query is set at once, so a search still waiting when the viewer is redrawn
+  // or cleared reads the current one.
+  const applySearchDebounced = makeDebouncedInputHandler(
+    () => applySearchToViewer(),
+    200,
+  );
   els.searchInput.addEventListener('input', () => {
     state.searchQuery = els.searchInput.value.trim();
-    renderViewer();
+    applySearchDebounced();
   });
 
   // Global Search (left panel)
@@ -410,7 +422,7 @@ function init() {
 
   els.includeCollapsedToggle.addEventListener('change', () => {
     state.includeCollapsedInSearch = els.includeCollapsedToggle.checked;
-    renderViewer();
+    applySearchToViewer();
   });
 
   els.pathToggle.addEventListener('change', () => {
@@ -813,6 +825,7 @@ function clearAll() {
   if (els.datasetJump) els.datasetJump.value = '';
 
   els.recordSelect.innerHTML = `<option value="0">1</option>`;
+  recordOptionsSource = null;
 
   els.recordSelect.disabled = true;
 
@@ -1182,8 +1195,19 @@ function findFirstHit(obj, needleLower) {
   return walk(obj, '');
 }
 
+/**
+ * What the multi-record dropdown was built from, or null when it lists
+ * something else. Labels depend on the file and the templates, and building
+ * them takes a while for a file with many records.
+ * @type {{ file: LoadedFile, templateId: string|null, templateCount: number } | null}
+ */
+let recordOptionsSource = null;
+
 /** Render main viewer based on active file and toggle state. */
 function renderViewer() {
+  // A redraw replaces every body that was waiting to be built
+  lazyBuilders.clear();
+
   const lf = getActiveFile();
 
   if (!lf) {
@@ -1255,14 +1279,19 @@ function renderViewer() {
   if (state.showRaw) {
     els.recordSelect.disabled = true;
     const raw = lf.text || '';
+    const highlight = raw.length <= RAW_HIGHLIGHT_MAX_CHARS;
+    const note = highlight
+      ? ''
+      : `<p class="raw-note">Syntax highlighting is off for files over ${RAW_HIGHLIGHT_MAX_CHARS / 1024} KB.</p>`;
 
     els.viewer.innerHTML = `
+  ${note}
   <pre class="raw-json language-json"><code class="language-json">${escapeHtml(
     raw,
   )}</code></pre>
 `;
 
-    highlightJsonIn(els.viewer);
+    if (highlight) highlightJsonIn(els.viewer);
     return;
   }
 
@@ -1278,6 +1307,7 @@ function renderViewer() {
       // Dataset mode: record picker is not used
       els.recordSelect.disabled = true;
       els.recordSelect.innerHTML = `<option value="0">Dataset</option>`;
+      recordOptionsSource = null;
 
       // Treat the dataset as a single "record" for internal flow
       records = [lf.json];
@@ -1307,21 +1337,37 @@ function renderViewer() {
         const safeIdx = clamp(currentIdx, 0, records.length - 1);
         state.selectedRecordIndexByFileId[lf.id] = safeIdx;
 
-        // Multi-record labels: template-aware + match-aware
-        els.recordSelect.innerHTML = records
-          .map((rec, i) => {
-            const resolved = getTemplateForRecord(rec);
-            const tplForThisRecord = resolved ? resolved.templateObj : null;
+        // The file is compared as an object, since ids restart after Clear
+        // files. The template count is there because loading a template does
+        // not redraw the viewer.
+        const built = recordOptionsSource;
+        if (
+          built?.file !== lf ||
+          built.templateId !== state.activeTemplateId ||
+          built.templateCount !== state.templates.length
+        ) {
+          // Multi-record labels: template-aware + match-aware
+          els.recordSelect.innerHTML = records
+            .map((rec, i) => {
+              const resolved = getTemplateForRecord(rec);
+              const tplForThisRecord = resolved ? resolved.templateObj : null;
 
-            const label = buildRecordLabel(
-              lf.recordType,
-              rec,
-              i,
-              tplForThisRecord,
-            );
-            return `<option value="${i}">${escapeHtml(label)}</option>`;
-          })
-          .join('');
+              const label = buildRecordLabel(
+                lf.recordType,
+                rec,
+                i,
+                tplForThisRecord,
+              );
+              return `<option value="${i}">${escapeHtml(label)}</option>`;
+            })
+            .join('');
+
+          recordOptionsSource = {
+            file: lf,
+            templateId: state.activeTemplateId,
+            templateCount: state.templates.length,
+          };
+        }
 
         els.recordSelect.value = String(safeIdx);
       } else {
@@ -1341,11 +1387,13 @@ function renderViewer() {
         els.recordSelect.innerHTML = `<option value="0">${escapeHtml(
           label,
         )}</option>`;
+        recordOptionsSource = null;
       }
     }
   } else {
     els.recordSelect.disabled = true;
     els.recordSelect.innerHTML = `<option value="0">Record 1</option>`;
+    recordOptionsSource = null;
   }
 
   // v1 scaffold: this will become templated view.
@@ -1423,7 +1471,7 @@ function renderViewer() {
   highlightJsonIn(els.viewer);
 
   // Apply search (Issue template first)
-  applySearchToViewer(lf.recordType);
+  applySearchToViewer();
 }
 
 /**
@@ -2171,6 +2219,54 @@ function getValueAtPath(obj, path) {
     Rendering (viewer, cards, formatting)
 ------------------------------------------------------------ */
 
+/*
+  Collapsed content is built the first time it is opened. Until then its body
+  carries data-lazy="<id>", and the id leads to a function returning its HTML.
+*/
+const lazyBuilders = new Map();
+let nextLazyId = 0;
+
+/**
+ * Register a body to build later.
+ * @param {() => string} buildHtml
+ * @returns {string} the attribute to put on the empty body element
+ */
+function deferBody(buildHtml) {
+  const id = String(++nextLazyId);
+  lazyBuilders.set(id, buildHtml);
+  return `data-lazy="${id}"`;
+}
+
+/**
+ * Build a deferred body. Does nothing if the element is already built.
+ * @param {Element} el
+ */
+function buildLazy(el) {
+  const id = el.getAttribute('data-lazy');
+  if (id == null) return;
+
+  const buildHtml = lazyBuilders.get(id);
+  el.removeAttribute('data-lazy');
+  lazyBuilders.delete(id);
+  if (!buildHtml) return;
+
+  el.innerHTML = buildHtml();
+  wireViewerInteractions(el);
+}
+
+/**
+ * Build everything still waiting under a root element. Built content can hold
+ * more deferred bodies, so repeat until none are left.
+ * @param {Element} root
+ */
+function buildAllLazy(root) {
+  let pending = root.querySelectorAll('[data-lazy]');
+  while (pending.length) {
+    pending.forEach(buildLazy);
+    pending = root.querySelectorAll('[data-lazy]');
+  }
+}
+
 /**
  * Template field renderer.
  * Missing values return '' (silent, no warnings).
@@ -2244,16 +2340,15 @@ function renderTemplateField(record, field) {
         // Title comes from buildItemSummary(), which you already updated for workflow actions.
         const title = buildItemSummary(item, i);
 
-        const bodyParts = field.fields
-          .map((sf) => {
+        const buildBodyParts = () =>
+          field.fields.map((sf) => {
             if (!sf || typeof sf !== 'object') return '';
             // Reuse the same renderer for each sub-field, but against the array item.
             return renderTemplateField(item, sf);
-          })
-          .filter(Boolean);
+          });
 
         // Default closed, like other arrays
-        return renderCollapsibleCard(title, false, bodyParts);
+        return renderCollapsibleCard(title, false, buildBodyParts);
       })
       .join('');
 
@@ -2495,14 +2590,13 @@ function renderTemplateRecordView(template, record) {
     const title = String(sec.section || '').trim() || `Section ${i + 1}`;
     const fields = Array.isArray(sec.fields) ? sec.fields : [];
 
-    const bodyParts = fields
-      .map((f) => renderTemplateField(record, f))
-      .filter(Boolean);
+    const buildBodyParts = () =>
+      fields.map((f) => renderTemplateField(record, f));
 
     // First section open by default, others closed
     const open = i === 0;
 
-    return renderCollapsibleCard(title, open, bodyParts);
+    return renderCollapsibleCard(title, open, buildBodyParts);
   });
 
   return sections.join('');
@@ -2682,12 +2776,21 @@ function renderGenericPrettyView(record) {
 
 /**
  * Render a collapsible card. Body starts open or closed.
+ * A closed card given a function builds its body when first opened.
  * @param {string} title
  * @param {boolean} open
- * @param {string[]} bodyParts
+ * @param {string[] | (() => string[])} bodyParts
  */
 function renderCollapsibleCard(title, open, bodyParts) {
-  const content = bodyParts.filter(Boolean).join('');
+  const buildBody = () => {
+    const parts = typeof bodyParts === 'function' ? bodyParts() : bodyParts;
+    return (
+      parts.filter(Boolean).join('') ||
+      `<div class="empty-state">Nothing here.</div>`
+    );
+  };
+  const deferred = !open && typeof bodyParts === 'function';
+  const lazyAttr = deferred ? deferBody(buildBody) : '';
   const isOpen = open ? 'true' : 'false';
   const bodyStyle = open ? '' : 'style="display:none;"';
   const chevron = open ? 'v' : '>';
@@ -2702,8 +2805,8 @@ function renderCollapsibleCard(title, open, bodyParts) {
           </div>
         </button>
       </div>
-      <div class="card-body" data-collapsible-body="true" ${bodyStyle}>
-        ${content || `<div class="empty-state">Nothing here.</div>`}
+      <div class="card-body" data-collapsible-body="true" ${bodyStyle} ${lazyAttr}>
+        ${deferred ? '' : buildBody()}
       </div>
     </div>
   `;
@@ -3124,9 +3227,9 @@ function renderValue(value, opts) {
       );
     }
 
+    const lazyAttr = deferBody(() => renderArrayAsList(value, o.path || '$'));
     parts.push(
-      `<div data-value-body="true" style="display:none; margin-top:10px;">`,
-      renderArrayAsList(value, o.path || '$'),
+      `<div data-value-body="true" style="display:none; margin-top:10px;" ${lazyAttr}>`,
       `</div>`,
       `</div>`,
     );
@@ -3142,14 +3245,14 @@ function renderValue(value, opts) {
 
     const keys = Object.keys(value);
     const preview = buildObjectPreview(value, 3);
+    const lazyAttr = deferBody(() => renderObjectAsKv(value, o.path || '$'));
 
     // Same strategy as arrays: no newline/indent whitespace nodes.
     return [
       `<div data-value-collapsible="true" data-open="false" class="value-object">`,
       `<button class="mini-btn" type="button" data-toggle-value="true">Expand object (${keys.length} keys)</button>`,
       `<span class="object-preview">Preview: ${escapeHtml(preview)}</span>`,
-      `<div data-value-body="true" style="display:none; margin-top:10px;">`,
-      renderObjectAsKv(value, o.path || '$'),
+      `<div data-value-body="true" style="display:none; margin-top:10px;" ${lazyAttr}>`,
       `</div>`,
       `</div>`,
     ].join('');
@@ -3405,6 +3508,7 @@ function renderArrayItem(parentArr, item, idx) {
 
   // Object item: collapsible block with a compact title
   const summary = buildItemSummary(item, idx);
+  const lazyAttr = deferBody(() => renderObjectAsKv(item, `$[${idx}]`));
 
   // Important: add array-item-card so compact CSS applies.
   // Also build with join('') to avoid whitespace nodes.
@@ -3416,8 +3520,7 @@ function renderArrayItem(parentArr, item, idx) {
     `<div class="card-actions"><div class="chevron" data-chevron="true">&gt;</div></div>`,
     `</button>`,
     `</div>`,
-    `<div class="card-body" data-collapsible-body="true" style="display:none;">`,
-    renderObjectAsKv(item, `$[${idx}]`),
+    `<div class="card-body" data-collapsible-body="true" style="display:none;" ${lazyAttr}>`,
     `</div>`,
     `</div>`,
   ].join('');
@@ -3586,12 +3689,21 @@ function buildItemSummary(obj, idx) {
 }
 
 /**
- * Wire up collapsible cards and value expanders inside the viewer.
- * Runs after els.viewer.innerHTML is set.
+ * Wire up collapsible cards and value expanders inside an element.
+ * Runs after els.viewer.innerHTML is set, and on each body built later.
+ * @param {Element} [root]
  */
-function wireViewerInteractions() {
+function wireViewerInteractions(root = els.viewer) {
+  // With "Include collapsed" off, search marks only what is on screen, so it
+  // runs again when something opens or closes
+  const refreshSearch = () => {
+    if (state.searchQuery && !state.includeCollapsedInSearch) {
+      applySearchToViewer();
+    }
+  };
+
   // Collapsible cards
-  els.viewer.querySelectorAll('[data-collapsible="true"]').forEach((card) => {
+  root.querySelectorAll('[data-collapsible="true"]').forEach((card) => {
     const btn = card.querySelector('.card-header-button');
     const body = card.querySelector('[data-collapsible-body="true"]');
     const chev = card.querySelector('[data-chevron="true"]');
@@ -3602,13 +3714,15 @@ function wireViewerInteractions() {
       const next = !open;
       card.setAttribute('data-open', next ? 'true' : 'false');
       btn.setAttribute('aria-expanded', next ? 'true' : 'false');
+      if (next) buildLazy(body);
       body.style.display = next ? '' : 'none';
       chev.textContent = next ? 'v' : '>';
+      refreshSearch();
     });
   });
 
   // Collapsible values (arrays/objects)
-  els.viewer
+  root
     .querySelectorAll('[data-value-collapsible="true"]')
     .forEach((wrap) => {
       const btn = wrap.querySelector('[data-toggle-value="true"]');
@@ -3622,11 +3736,13 @@ function wireViewerInteractions() {
         const open = wrap.getAttribute('data-open') === 'true';
         const next = !open;
         wrap.setAttribute('data-open', next ? 'true' : 'false');
+        if (next) buildLazy(body);
         body.style.display = next ? '' : 'none';
         btn.textContent = next ? collapseLabel : expandLabel;
 
         // If we just opened it, highlight any JSON inside
         if (next) highlightJsonIn(wrap);
+        refreshSearch();
       });
     });
 }
@@ -3636,11 +3752,11 @@ function wireViewerInteractions() {
  * Session 2: Works for any template that renders .kv rows (Issue + Generic today).
  * - Matches label OR value text (case-insensitive)
  * - Highlights hits, dims non-hits
- * - Optional: include/exclude collapsed content
+ * - "Include collapsed" on: builds everything, then searches all of it
+ * - "Include collapsed" off: searches only the text that is on screen
  * - Marks section headers when matches exist inside (when include collapsed is on)
- * @param {RecordType} recordType
  */
-function applySearchToViewer(recordType) {
+function applySearchToViewer() {
   // Raw view is just a <pre>, do not try to mark it up
   if (state.showRaw) {
     clearSearchMarks();
@@ -3665,9 +3781,19 @@ function applySearchToViewer(recordType) {
   clearTextHighlights();
   clearSectionMarks();
 
+  if (includeCollapsed) buildAllLazy(els.viewer);
+
   /** @type {NodeListOf<HTMLElement>} */
   const rows = els.viewer.querySelectorAll('.kv');
   if (!rows.length) return;
+
+  const textOf = (el) => {
+    if (!el) return '';
+    if (includeCollapsed) return el.textContent || '';
+    return getTextNodes(el, true)
+      .map((node) => node.nodeValue)
+      .join('');
+  };
 
   rows.forEach((row) => {
     // If we are NOT including collapsed content, skip rows not currently visible.
@@ -3676,8 +3802,8 @@ function applySearchToViewer(recordType) {
     const k = row.querySelector('.k');
     const v = row.querySelector('.v');
 
-    const labelText = (k?.textContent || '').toLowerCase();
-    const valueText = (v?.textContent || '').toLowerCase();
+    const labelText = textOf(k).toLowerCase();
+    const valueText = textOf(v).toLowerCase();
 
     const hit = labelText.includes(needle) || valueText.includes(needle);
 
@@ -3686,8 +3812,8 @@ function applySearchToViewer(recordType) {
 
     // Highlight matched fragments in label/value text (but only for hits)
     if (hit) {
-      if (k) highlightTextInElement(k, q);
-      if (v) highlightTextInElement(v, q);
+      if (k) highlightTextInElement(k, q, !includeCollapsed);
+      if (v) highlightTextInElement(v, q, !includeCollapsed);
     }
   });
 
@@ -3742,12 +3868,40 @@ function clearTextHighlights() {
 }
 
 /**
+ * The text nodes inside an element. With visibleOnly, anything collapsed
+ * (under display: none) is left out.
+ * @param {Element} el
+ * @param {boolean} visibleOnly
+ * @returns {Node[]}
+ */
+function getTextNodes(el, visibleOnly) {
+  const walker = document.createTreeWalker(
+    el,
+    NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT,
+    {
+      acceptNode(node) {
+        if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
+        // Rejecting an element skips everything inside it
+        return visibleOnly && node.style.display === 'none'
+          ? NodeFilter.FILTER_REJECT
+          : NodeFilter.FILTER_SKIP;
+      },
+    },
+  );
+
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  return nodes;
+}
+
+/**
  * Highlight occurrences of query inside an element, without touching nested elements
  * like links and buttons. This avoids breaking controls.
  * @param {Element} el
  * @param {string} query
+ * @param {boolean} visibleOnly
  */
-function highlightTextInElement(el, query) {
+function highlightTextInElement(el, query, visibleOnly) {
   const q = (query || '').trim();
   if (!q) return;
 
@@ -3763,18 +3917,10 @@ function highlightTextInElement(el, query) {
   ]);
   if (blockedTags.has(el.tagName)) return;
 
-  // We only highlight within direct text nodes, not inside child elements
-  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
-    acceptNode(node) {
-      // Skip empty/whitespace-only nodes
-      if (!node.nodeValue || !node.nodeValue.trim())
-        return NodeFilter.FILTER_REJECT;
-      return NodeFilter.FILTER_ACCEPT;
-    },
-  });
-
-  const nodes = [];
-  while (walker.nextNode()) nodes.push(walker.currentNode);
+  // Skip empty/whitespace-only nodes
+  const nodes = getTextNodes(el, visibleOnly).filter((node) =>
+    node.nodeValue?.trim(),
+  );
 
   if (!nodes.length) return;
 

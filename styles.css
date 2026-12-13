@@ -737,6 +737,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   align-items: center;
   gap: 12px;
   flex-wrap: wrap;
+  min-width: 0; /* a long record label must not widen the toolbar */
 }
 
 /* Too narrow for the title and the controls side by side */
@@ -755,6 +756,12 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   font-size: 13px;
   color: var(--muted);
   user-select: none;
+}
+
+/* Long option text shrinks the dropdown instead of pushing it off the panel */
+.record-picker {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .record-label,
@@ -809,6 +816,13 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   display: inline-flex;
   align-items: center;
   gap: 12px; /* space between dropdown and Clear */
+}
+
+/* A long template name shrinks the dropdown on narrow screens */
+.template-row,
+.template-picker,
+.template-picker select {
+  min-width: 0;
 }
 
 /* Labeled search group (Record search) */
@@ -1293,6 +1307,13 @@ mark.jtf-mark {
   white-space: pre;
   overflow: auto;
   border-radius: var(--radius);
+}
+
+/* Shown above a file too large to highlight */
+.raw-note {
+  margin: 0 0 8px;
+  font-size: 12px;
+  color: var(--muted);
 }
 
 /* Non-Prism usage (if any) */
