@@ -5044,7 +5044,7 @@ function renderTemplateSelect() {
     // Only show Auto if there is at least one uploaded template
     ...(hasAny
       ? [
-          `<option value="${TEMPLATE_AUTO_ID}">Auto (best match per record)</option>`,
+          `<option value="${TEMPLATE_AUTO_ID}">Auto (best match)</option>`,
         ]
       : []),
 

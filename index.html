@@ -96,7 +96,7 @@
               <label
                 class="template-picker"
                 for="templateSelect"
-                title="Choose a template to control field layout. Auto selects the best match per record. Templates apply in Records mode only."
+                title="Choose a template to control the layout. Auto picks the best match per record in Records mode, and one for the whole file in Table mode."
               >
                 <span class="sr-only">Template</span>
                 <select id="templateSelect" disabled>
@@ -117,7 +117,7 @@
           </div>
 
           <!-- Small hint for first-time users -->
-          <div class="files-subtitle">Templates apply in Records mode.</div>
+          <div class="files-subtitle">Templates apply in Records and Table mode.</div>
 
           <!-- Templates from the last upload that did not load -->
           <div id="templateErrors" class="template-errors" role="alert" hidden>
@@ -225,7 +225,7 @@
             <label
               class="mode-picker"
               for="modeSelect"
-              title="Auto: JTF picks the best view. Dataset: browse large arrays (templates do not apply). Records: view one record at a time (templates apply)."
+              title="Auto: JTF picks the best view. Dataset: browse large arrays (templates do not apply). Records: view one record at a time (templates apply). Table: one row per record (templates choose the columns)."
             >
               <span class="mode-label">Mode</span>
               <select id="modeSelect" disabled>
@@ -349,8 +349,8 @@
           <div class="empty-state">
             Drop a JSON file on the left to start snooping. 🕵️
             <div class="empty-state-sub">
-              Tip: Try Records mode for API-style JSON. Dataset mode is for big
-              arrays.
+              Tip: Try Records mode for API-style JSON, or Table mode to compare
+              records. Dataset mode is for big arrays.
             </div>
           </div>
         </div>
