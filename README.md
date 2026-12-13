@@ -83,7 +83,7 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
     src="landing/assets/JTF_T_SM.png"
   />
   <figcaption>
-    Table mode showing a construction issues log (light theme)
+    Table mode showing a construction issues log (system theme)
   </figcaption>
 </figure>
 

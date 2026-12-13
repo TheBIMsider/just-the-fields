@@ -19,24 +19,6 @@
       theme = systemLightQuery.matches ? 'light' : 'dark';
     }
     root.setAttribute('data-theme', theme);
-    syncLandingScreenshot(theme);
-  }
-
-  // Update landing screenshot to match current theme
-  function syncLandingScreenshot(theme) {
-    const img = document.getElementById('jtfThemeShot');
-    const cap = document.getElementById('jtfThemeShotCaption');
-    if (!img || !cap) return;
-
-    if (theme === 'dark') {
-      img.src = 'assets/JTF_R_DM.png';
-      img.alt = 'Records mode showing a car record with the record list open (dark theme)';
-      cap.textContent = 'Records mode showing a car record with the record list open';
-    } else {
-      img.src = 'assets/JTF_D_LM.png';
-      img.alt = 'Dataset mode showing a large JSON array (light theme)';
-      cap.textContent = 'Dataset mode showing a large JSON array';
-    }
   }
 
   function getStoredTheme() {
