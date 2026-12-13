@@ -127,6 +127,10 @@
                     templates.
                   </li>
                   <li>
+                    <strong>Table mode</strong> to compare records, one per row,
+                    with sort and filter.
+                  </li>
+                  <li>
                     <strong>Dataset mode</strong> for large arrays with filter
                     and jump-to-row.
                   </li>
@@ -173,7 +177,7 @@
 
           <div class="grid">
             <article class="tile">
-              <h3>Records and dataset views</h3>
+              <h3>Records, table and dataset views</h3>
               <p>
                 JTF adapts to common JSON shapes and lets you switch modes
                 anytime.
@@ -240,8 +244,8 @@
               <div class="step-num">2</div>
               <h3>Pick a view</h3>
               <p>
-                Records mode for structured payloads, Dataset mode for large
-                arrays.
+                Records mode for structured payloads, Table mode to compare
+                records, Dataset mode for large arrays.
               </p>
             </div>
             <div class="step">
@@ -314,8 +318,8 @@
             <p>
               Templates are plain JSON files. They define layout only: what
               fields appear and in what order. Templates can also control labels
-              and display formats like badges, dates, and links. Different
-              export shapes (Plain vs Combined) require different templates.
+              and display formats like badges, dates, and links, and choose the
+              columns in Table mode. Different export shapes (Plain vs Combined) require different templates.
             </p>
           </header>
 
@@ -369,7 +373,8 @@
                 <h3 class="card-title">Auto (best match)</h3>
                 <p class="card-sub">
                   If you upload multiple templates, JTF can automatically pick
-                  the best one per record in Records mode.
+                  the best one per record in Records mode, and one for the whole
+                  file in Table mode.
                 </p>
               </div>
               <div class="card-body">
@@ -410,13 +415,13 @@
           <div class="accordion" role="region" aria-label="Template guide">
             <details class="acc" open>
               <summary>
-                <span class="acc-title">The mental model: two modes</span>
+                <span class="acc-title">The mental model: three modes</span>
                 <span class="acc-hint"
-                  >Templates apply in Records mode only</span
+                  >Templates apply in Records and Table mode</span
                 >
               </summary>
               <div class="acc-body">
-                <div class="two-col">
+                <div class="grid-3">
                   <div class="card">
                     <div class="card-head">
                       <h3 class="card-title">Dataset mode</h3>
@@ -443,6 +448,19 @@
                         <li>
                           Templates can also build the Record dropdown labels.
                         </li>
+                      </ul>
+                    </div>
+                  </div>
+
+                  <div class="card">
+                    <div class="card-head">
+                      <h3 class="card-title">Table mode</h3>
+                      <p class="card-sub">One row per record.</p>
+                    </div>
+                    <div class="card-body">
+                      <ul class="bullets">
+                        <li>Templates choose columns, labels and formats.</li>
+                        <li>Sort, filter, and click a row to open the record.</li>
                       </ul>
                     </div>
                   </div>
@@ -500,6 +518,9 @@
                     dropdown labels
                   </li>
                   <li><code>layout</code>: ordered sections and fields</li>
+                  <li>
+                    <code>table</code> (optional): the columns in Table mode
+                  </li>
                 </ul>
                 <p class="note">
                   If a path does not exist, it is skipped. Nothing crashes.
@@ -625,7 +646,7 @@
               <div class="acc-body">
                 <p>Fix is usually one of:</p>
                 <ul class="bullets">
-                  <li>Wrong mode (Dataset vs Records)</li>
+                  <li>Wrong mode (Dataset instead of Records or Table)</li>
                   <li>Wrong path (typo or different casing)</li>
                   <li>Template is for a different record shape</li>
                 </ul>

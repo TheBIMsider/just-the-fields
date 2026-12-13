@@ -32,10 +32,11 @@ Download one of the sample datasets and drop it into JTF:
 - [cars_1000.json](samples/mock_cars_1000.json)
 - [projects.json](samples/mock_projects.json)
 - [support_tickets.json](samples/mock_support_tickets.json)
+- [construction_issues.json](samples/mock_construction_issues.json): 250 records, a good one to try in Table mode
 
 These files help demonstrate how JTF handles different JSON shapes.
 
-Dataset-style arrays work well in **Dataset mode**, while structured objects and API-style records are best explored in **Records mode**, which is where most of JTF’s layout and template features live.
+Dataset-style arrays work well in **Dataset mode**, while structured objects and API-style records are best explored in **Records mode**, which is where most of JTF’s layout and template features live. **Table mode** puts those records side by side, one per row.
 
 _Special thanks to ChatGPT and [Mockaroo](https://mockaroo.com/) for helping generate the sample datasets used in this repository.  
 Mockaroo provides free sample data generation (up to 1,000 rows), which made it easy to create realistic testing datasets._
@@ -131,6 +132,17 @@ Best for API responses and structured objects.
 - Lets you select individual records
 - Templates control layout and record labels
 
+### Table mode
+
+Best for comparing records.
+
+- One row per record, numbered as in Records mode
+- Sort by a column, filter rows, and show or hide columns
+- 100 rows per page
+- Click a row (or press Enter on it) to open that record in Records mode
+- Templates can choose the columns, labels and formats
+- Never picked automatically: choose **Table** from the **Mode** dropdown
+
 You can override the mode at any time.
 
 **Clear files** removes the loaded files and keeps your templates.
@@ -148,10 +160,10 @@ Viewer search highlights matches in the record you are looking at and keeps your
 
 Global search lets you find values **across all uploaded JSON files**, regardless of how they are viewed.
 
-- Searches Records mode, Dataset mode, and single-object JSON files
+- Searches records, dataset rows, and single-object JSON files
 - Does not depend on templates or selected mode
 - Results show which file and record (or dataset row) matched
-- Clicking a result jumps directly to that location
+- Clicking a result jumps directly to that location, in Records or Dataset mode
 - Lists up to 200 results, and says so when there are more
 
 Global search is designed for discovery:
@@ -172,7 +184,8 @@ They are:
 - Easy to edit in any text editor
 
 Templates control layout only.  
-When multiple templates are available, JTF can automatically pick the best match per record in Records mode.  
+Templates apply in Records and Table mode, not in Dataset mode.  
+When multiple templates are available, JTF can automatically pick the best match per record in Records mode, and one for the whole file in Table mode.  
 For Combined exports, Auto works best with general templates (for example “Change Items – All types”).
 Different export shapes (Plain vs Combined) require different templates.
 
@@ -182,6 +195,7 @@ Templates support several display patterns, including:
 - **Chips** for people, teams, and simple lists (`chips`)
 - **Array cards** using the `json` format with nested `fields`
 - **Key → value lists** using `kvlist` for property/value arrays
+- **Table columns** with an optional `table` block
 
 They cannot change app behavior or data.  
 Want the how-to? Start here: [Templates in JTF](docs/templates.md)
@@ -209,6 +223,7 @@ A template contains:
 - Optional `match` rules (to control when it applies)
 - Optional `recordLabel` rules (for the record dropdown)
 - A `layout` made of sections and fields
+- An optional `table` block (the columns in Table mode). Without it, the table uses the `layout` fields that fit in a cell
 
 If a field path does not exist, it is simply skipped.
 

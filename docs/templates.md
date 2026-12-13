@@ -9,7 +9,7 @@ They are plain JSON files you can edit in any text editor.
 Templates control layout only.
 They cannot change app behavior or data.
 
-## 1) The mental model (two modes)
+## 1) The mental model (three modes)
 
 ### Dataset mode
 
@@ -18,6 +18,10 @@ Dataset mode is for big flat arrays (table-like). Templates do not apply in this
 ### Records mode
 
 Records mode is for structured objects and API responses. Templates control layout and record labels here.
+
+### Table mode
+
+Table mode shows one row per record, so you can compare records side by side. Templates choose the columns, labels and formats here. Auto mode never picks Table; choose it from the **Mode** dropdown.
 
 If you are not seeing template effects, first check your mode.
 
@@ -40,6 +44,7 @@ A template contains:
 - Optional `match` rules (controls when it applies)
 - Optional `recordLabel` rules (controls the Record dropdown label)
 - `layout`: sections and fields (controls what you see)
+- Optional `table` block (chooses the columns in Table mode)
 
 If a path does not exist, it is skipped. Nothing crashes.
 
@@ -63,6 +68,8 @@ Practical tip:
 `layout` is an ordered list of sections.  
 Each section has an ordered list of fields.
 
+A field with `"hidden": true` is not shown.
+
 That is the whole trick.
 
 Example shape:
@@ -78,7 +85,7 @@ Common formats used in templates:
 
 - `text`: default
 - `badge`: compact label pill (great for status values)
-- `date`: readable date/time
+- `date`: readable date/time (a date with no time, such as `2025-02-01`, shows as that date)
 - `link`: clickable URL
 - `multiline`: preserves line breaks
 - `json`: shows a nested object or array (can be collapsible)
@@ -185,17 +192,71 @@ To keep these readable, Files templates commonly use:
 
 This avoids deeply nested dropdowns while keeping all data visible.
 
-## 7) Match rules (what they do, and what they do not)
+## 7) Table columns
+
+Table mode shows one row per record. A template can choose the columns with an optional `table` block:
+
+```json
+"table": {
+  "columns": [
+    { "path": "Title", "label": "Title" },
+    { "path": "Status.Name", "label": "Status", "format": "badge", "style": "status" },
+    { "path": "DueDate", "label": "Due", "format": "date" }
+  ]
+}
+```
+
+Each column needs a `path` and a `label`. `format`, `style` and `hidden` work as they do for a `layout` field. `templateVersion` stays `1`, and `layout` is still required.
+
+### Without a `table` block
+
+The columns are the `layout` fields, in order. Left out:
+
+- fields with `hidden` set to `true`
+- fields with the `json` or `kvlist` format
+- fields that have their own `fields` list
+
+So a template you already have works in Table mode as it is.
+
+### How formats look in a cell
+
+A cell is one line.
+
+| Format      | In a table                                  |
+| ----------- | ------------------------------------------- |
+| `text`      | The value. Long text is cut off             |
+| `badge`     | A badge, with the same styles               |
+| `date`      | Readable date/time. Sorts by time           |
+| `link`      | Clickable URL                               |
+| `chips`     | A row of badges                             |
+| `multiline` | The text on one line, cut off               |
+
+In a `text` or `badge` column, an object or array shows as a count, such as `3 items` or `2 keys`. A `link` or `multiline` column leaves it empty.
+
+### Which template a table uses
+
+One template is used for the whole table. With **Auto (best match)**, it is the template that is the best match for the most records, looking at the first 100. A tie goes to the template loaded first.
+
+A line under the table tools says where the columns came from:
+
+- `Columns from: ...` names the template
+- `No template matches. Showing default columns.`
+- `... matches no record. Showing default columns.`
+- `... has no table columns. Showing default columns.`
+
+With no template selected, there is no line and the table shows default columns: the keys found in the records, with nested objects split one level (`Status.Name`). The first 12 are shown; turn others on with **Columns**.
+
+## 8) Match rules (what they do, and what they do not)
 
 Match rules decide whether a template applies to a given record.
 
 ### Auto template selection
 
-If the template dropdown is set to **Auto (best match)**, JTF picks the best matching template for each record while you browse in **Records** mode.
+If the template dropdown is set to **Auto (best match)**, JTF picks the best matching template for each record while you browse in **Records** mode. In **Table** mode it picks one template for the whole file (see Table columns above).
 
 Important notes:
 
-- Templates apply in **Records** mode only (Dataset mode never uses templates).
+- Templates apply in **Records** and **Table** mode (Dataset mode never uses templates).
 - JTF match rules check **top-level keys and values only**.
   Nested paths (for example `listItem.type.name`) are not supported for matching.
 - If nothing matches, JTF falls back to its built-in views.
@@ -274,7 +335,7 @@ When in doubt:
 - Match on **one or two unique top-level keys**
 - Let layout paths handle the rest
 
-## 8) Record labels (the Record dropdown)
+## 9) Record labels (the Record dropdown)
 
 Templates can define how records are labeled in the **Record** dropdown.  
 This is one of the most useful (and most overlooked) parts of a template.
@@ -413,13 +474,13 @@ This guarantees the dropdown is never empty or confusing.
 
 Good record labels make browsing large datasets faster and far less frustrating.
 
-## 9) When a template matches but shows nothing
+## 10) When a template matches but shows nothing
 
 Sometimes a template matches a record, but no fields render.
 
 This usually means one of the following:
 
-- You are in **Dataset mode** instead of **Records mode**
+- You are in **Dataset mode** instead of **Records** or **Table** mode
 - A field path is wrong (typo, casing, or different property name)
 - The template is designed for a **different record shape**
   (for example, combined export vs plain export)
@@ -430,7 +491,7 @@ Nothing is broken. The template just does not line up with the data.
 
 ---
 
-## 10) Guardrails (important)
+## 11) Guardrails (important)
 
 Templates are **declarative only**.
 

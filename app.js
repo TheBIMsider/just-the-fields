@@ -80,6 +80,8 @@ const els = {
   modeSelect: document.getElementById('modeSelect'),
   downloadTemplateBtn: document.getElementById('downloadTemplateBtn'),
   recordSelect: document.getElementById('recordSelect'),
+  recordPicker: document.getElementById('recordPicker'),
+  pathLabel: document.getElementById('pathLabel'),
   searchInput: document.getElementById('searchInput'),
   recordSearchGroup: document.getElementById('recordSearchGroup'),
   includeCollapsedToggle: document.getElementById('includeCollapsedToggle'),
@@ -119,7 +121,8 @@ const els = {
   - files: loaded JSON files (each with extracted records + metadata)
   - activeFileId: which file is currently selected
   - selectedRecordIndexByFileId: record dropdown selection per file (Records mode)
-  - viewModeByFileId: per-file mode override (auto | dataset | records)
+  - viewModeByFileId: per-file mode override (auto | dataset | records | table)
+  - tableUiByFileId: page, sort, filter and column choices per file (Table mode)
   - templates + activeTemplateId: uploaded templates and current selection (None | Auto | explicit)
   - UI toggles: theme, showPaths, collapse behavior, search behavior
 */
@@ -133,8 +136,8 @@ const state = {
   /** @type {Record<number, number>} */
   selectedRecordIndexByFileId: {},
 
-  // Per-file viewer mode override: 'auto' | 'dataset' | 'records'
-  /** @type {Record<number, 'auto'|'dataset'|'records'>} */
+  // Per-file viewer mode override: 'auto' | 'dataset' | 'records' | 'table'
+  /** @type {Record<number, 'auto'|'dataset'|'records'|'table'>} */
   viewModeByFileId: {},
 
   searchQuery: '',
@@ -148,6 +151,11 @@ const state = {
   // Dataset mode UI state per file (Session 6)
   /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string, carryToRecords?: boolean }>} */
   datasetUiByFileId: {},
+
+  // Table mode UI state per file. `boxes` holds only the column boxes the user
+  // changed, so the others keep their default.
+  /** @type {Record<number, { page: number, sort: { id: string, dir: 'asc'|'desc' }|null, filter: string, boxes: Map<string, boolean> }>} */
+  tableUiByFileId: {},
 
   // Templates (Session 10)
   /** @type {{ id: string, name: string, rawText: string, template: any, sourceFileName: string }[]} */
@@ -374,7 +382,7 @@ function init() {
 
       const v = els.modeSelect.value;
       state.viewModeByFileId[lf.id] =
-        v === 'dataset' || v === 'records' ? v : 'auto';
+        v === 'dataset' || v === 'records' || v === 'table' ? v : 'auto';
 
       renderViewer();
     });
@@ -748,13 +756,19 @@ function setActiveFile(id) {
 }
 
 /**
- * Show the controls that belong to Dataset mode, or those that belong to
- * every other view. The dataset controls also work only in Dataset mode.
+ * Show the controls that belong to the current mode. Table mode has no record
+ * to pick or search, and the dataset controls work only in Dataset mode.
  * @param {boolean} datasetMode
+ * @param {boolean} [tableMode]
  */
-function applyViewerMode(datasetMode) {
-  if (els.recordSearchGroup) els.recordSearchGroup.hidden = datasetMode;
-  if (els.includeCollapsedLabel) els.includeCollapsedLabel.hidden = datasetMode;
+function applyViewerMode(datasetMode, tableMode = false) {
+  const noRecordSearch = datasetMode || tableMode;
+  if (els.recordSearchGroup) els.recordSearchGroup.hidden = noRecordSearch;
+  if (els.includeCollapsedLabel) {
+    els.includeCollapsedLabel.hidden = noRecordSearch;
+  }
+  if (els.recordPicker) els.recordPicker.hidden = tableMode;
+  if (els.pathLabel) els.pathLabel.hidden = tableMode;
   if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
   [
     els.datasetFilter,
@@ -797,6 +811,7 @@ function clearAll() {
   state.selectedRecordIndexByFileId = {};
   state.viewModeByFileId = {};
   state.datasetUiByFileId = {};
+  state.tableUiByFileId = {};
 
   state.searchQuery = '';
   state.includeCollapsedInSearch = false;
@@ -1245,7 +1260,7 @@ function renderViewer() {
     Array.isArray(lf.json) &&
     (userMode === 'dataset'
       ? true
-      : userMode === 'records'
+      : userMode === 'records' || userMode === 'table'
         ? false
         : autoDataset);
 
@@ -1273,7 +1288,10 @@ function renderViewer() {
     }
   }
 
-  applyViewerMode(datasetMode);
+  // Table mode is only ever the user's choice, and suits arrays and objects
+  const tableMode = !lf.error && userMode === 'table';
+
+  applyViewerMode(datasetMode, tableMode);
 
   // If raw toggle is on, always show raw (even if parse failed).
   if (state.showRaw) {
@@ -1292,6 +1310,14 @@ function renderViewer() {
 `;
 
     if (highlight) highlightJsonIn(els.viewer);
+    return;
+  }
+
+  // The table shows every record at once, so the record dropdown, templates and
+  // record search below do not apply to it
+  if (tableMode) {
+    els.recordSelect.disabled = true;
+    showTableView(lf.id, extractRecords(lf.json).records);
     return;
   }
 
@@ -2160,7 +2186,7 @@ function buildTemplateRecordLabel(tpl, record, index) {
 /**
  * ===============================
  * Session 11 – Templates (Apply + Render)
- * Records Mode ONLY (Dataset Mode must not use templates).
+ * Records and Table mode (Dataset Mode must not use templates).
  * ===============================
  */
 
@@ -2268,6 +2294,103 @@ function buildAllLazy(root) {
 }
 
 /**
+ * The extra classes for a badge: the template's style, and for "status" a color
+ * picked from the value.
+ */
+function badgeClasses(field, badgeText) {
+  let styleClass = '';
+  if (BADGE_STYLES.has(field.style)) {
+    styleClass = ` badge-${field.style}`;
+  }
+
+  if (field && field.style === 'status') {
+    const v = badgeText.toLowerCase();
+
+    if (['open', 'active', 'available'].includes(v))
+      styleClass += ' badge-status-open';
+    else if (['in progress', 'working', 'processing', 'running'].includes(v))
+      styleClass += ' badge-status-progress';
+    else if (['pending', 'waiting', 'review'].includes(v))
+      styleClass += ' badge-status-pending';
+    else if (['closed', 'complete', 'done', 'resolved'].includes(v))
+      styleClass += ' badge-status-closed';
+    else if (['cancelled', 'rejected', 'failed'].includes(v))
+      styleClass += ' badge-status-closed';
+    else if (['critical', 'urgent', 'blocker'].includes(v))
+      styleClass += ' badge-status-critical';
+    else if (['high'].includes(v)) styleClass += ' badge-status-high';
+    else if (['medium', 'normal'].includes(v))
+      styleClass += ' badge-status-medium';
+    else if (['low', 'minor'].includes(v)) styleClass += ' badge-status-low';
+  }
+
+  return styleClass;
+}
+
+/**
+ * The names shown for a "chips" value: text as it is, objects by file name,
+ * person name or email.
+ *
+ * @param {any} value An array or a single object
+ * @returns {string[]}
+ */
+function chipNames(value) {
+  return asArray(value)
+    .map((x) => {
+      if (x == null) return null;
+      if (typeof x === 'string' || typeof x === 'number') return String(x);
+
+      if (typeof x === 'object') {
+        // Files
+        if (x.fileName) return x.fileName;
+
+        // Prefer explicit contact object when present
+        if (x.contact?.fullName && x.contact?.email) {
+          return `${x.contact.fullName} <${x.contact.email}>`;
+        }
+
+        // Generic name + email (covers Workflow 'to' objects)
+        const name =
+          x.name ??
+          x.Name ??
+          x.fullName ??
+          x.FullName ??
+          x.displayName ??
+          x.DisplayName ??
+          x.contact?.fullName ??
+          x.contact?.name ??
+          null;
+
+        const email =
+          x.email ?? x.Email ?? x.mail ?? x.Mail ?? x.contact?.email ?? null;
+
+        if (name && email) return `${name} <${email}>`;
+        if (name) return String(name);
+        if (email) return `<${email}>`;
+
+        return null;
+      }
+
+      return null;
+    })
+    .filter(Boolean)
+    .map((s) => safeOneLine(String(s), 80))
+    .filter(Boolean);
+}
+
+/**
+ * Decode HTML entities (e.g. &nbsp; &#8221; &quot;) that some exporters bake
+ * into stored text, for display only: the result still needs escaping. Uses a
+ * textarea as a safe browser-native decoder -- no innerHTML is written to the
+ * page.
+ */
+function decodeEntities(value) {
+  const txt = document.createElement('textarea');
+  txt.innerHTML = value;
+  return txt.value;
+}
+
+/**
  * Template field renderer.
  * Missing values return '' (silent, no warnings).
  *
@@ -2284,6 +2407,8 @@ function buildAllLazy(root) {
  * @returns {string}
  */
 function renderTemplateField(record, field) {
+  if (field.hidden === true) return '';
+
   const path = String(field.path || '').trim();
   const label = String(field.label || '').trim();
   const format = String(field.format || 'text')
@@ -2360,31 +2485,7 @@ function renderTemplateField(record, field) {
     const badgeText = value == null ? '' : safeOneLine(String(value), 60) || '';
     if (!badgeText) return '';
 
-    let styleClass = '';
-    if (BADGE_STYLES.has(field.style)) {
-      styleClass = ` badge-${field.style}`;
-    }
-
-    if (field && field.style === 'status') {
-      const v = badgeText.toLowerCase();
-
-      if (['open', 'active', 'available'].includes(v))
-        styleClass += ' badge-status-open';
-      else if (['in progress', 'working', 'processing', 'running'].includes(v))
-        styleClass += ' badge-status-progress';
-      else if (['pending', 'waiting', 'review'].includes(v))
-        styleClass += ' badge-status-pending';
-      else if (['closed', 'complete', 'done', 'resolved'].includes(v))
-        styleClass += ' badge-status-closed';
-      else if (['cancelled', 'rejected', 'failed'].includes(v))
-        styleClass += ' badge-status-closed';
-      else if (['critical', 'urgent', 'blocker'].includes(v))
-        styleClass += ' badge-status-critical';
-      else if (['high'].includes(v)) styleClass += ' badge-status-high';
-      else if (['medium', 'normal'].includes(v))
-        styleClass += ' badge-status-medium';
-      else if (['low', 'minor'].includes(v)) styleClass += ' badge-status-low';
-    }
+    const styleClass = badgeClasses(field, badgeText);
 
     return renderKVHtml(
       label,
@@ -2393,51 +2494,7 @@ function renderTemplateField(record, field) {
   }
 
   if (format === 'chips') {
-    const arr = asArray(value);
-    if (arr.length === 0) return '';
-
-    const names = arr
-
-      .map((x) => {
-        if (x == null) return null;
-        if (typeof x === 'string' || typeof x === 'number') return String(x);
-
-        if (typeof x === 'object') {
-          // Files
-          if (x.fileName) return x.fileName;
-
-          // Prefer explicit contact object when present
-          if (x.contact?.fullName && x.contact?.email) {
-            return `${x.contact.fullName} <${x.contact.email}>`;
-          }
-
-          // Generic name + email (covers Workflow 'to' objects)
-          const name =
-            x.name ??
-            x.Name ??
-            x.fullName ??
-            x.FullName ??
-            x.displayName ??
-            x.DisplayName ??
-            x.contact?.fullName ??
-            x.contact?.name ??
-            null;
-
-          const email =
-            x.email ?? x.Email ?? x.mail ?? x.Mail ?? x.contact?.email ?? null;
-
-          if (name && email) return `${name} <${email}>`;
-          if (name) return String(name);
-          if (email) return `<${email}>`;
-
-          return null;
-        }
-
-        return null;
-      })
-      .filter(Boolean)
-      .map((s) => safeOneLine(String(s), 80))
-      .filter(Boolean);
+    const names = chipNames(value);
 
     if (!names.length) return '';
 
@@ -2462,13 +2519,7 @@ function renderTemplateField(record, field) {
 
   if (format === 'multiline') {
     if (typeof value !== 'string') return '';
-    // Decode HTML entities (e.g. &nbsp; &#8221; &quot;) that some
-    // exporters bake into stored text. Uses a textarea as a safe
-    // browser-native decoder -- no innerHTML is written to the page.
-    const txt = document.createElement('textarea');
-    txt.innerHTML = value;
-    const decoded = txt.value;
-    return renderKV(label, decoded, { rich: true });
+    return renderKV(label, decodeEntities(value), { rich: true });
   }
 
   if (format === 'kvlist') {
@@ -2511,7 +2562,7 @@ function countTemplateFieldHits(template, record) {
     if (!sec || typeof sec !== 'object') continue;
     const fields = Array.isArray(sec.fields) ? sec.fields : [];
     for (const f of fields) {
-      if (!f || typeof f !== 'object') continue;
+      if (!f || typeof f !== 'object' || f.hidden === true) continue;
       const p = String(f.path || '').trim();
       if (!p) continue;
 
@@ -2538,7 +2589,7 @@ function countTemplateFieldHits(template, record) {
 }
 
 /**
- * Render a template-driven record view (Records Mode only).
+ * Render a template-driven record view (Records Mode).
  * Respects section order and field order.
  * Missing fields simply don't render.
  *
@@ -4051,6 +4102,9 @@ function formatPerson(p) {
   return '';
 }
 
+// A date with no time, such as "2025-02-01"
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 function formatDateTime(value) {
   if (!value) return '';
   if (typeof value !== 'string') return String(value);
@@ -4058,7 +4112,640 @@ function formatDateTime(value) {
   // Handles "2023-01-05T23:21:29.59" and ISO-like strings
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
+  // A date alone is read as midnight UTC, so it is shown in UTC too: in local
+  // time it would be the day before, west of Greenwich
+  if (DATE_ONLY.test(value)) {
+    return d.toLocaleDateString(undefined, { timeZone: 'UTC' });
+  }
   return d.toLocaleString();
+}
+
+/* ------------------------------------------------------------
+    Table view
+------------------------------------------------------------- */
+
+const TABLE_DEFAULT_COLUMNS = 12;
+const TABLE_CELL_MAX_CHARS = 120;
+const TABLE_PAGE_SIZE = 100;
+// How many records "Auto" looks at to pick the one template for a table
+const TABLE_AUTO_SAMPLE = 100;
+// The sort id of the "#" column. Data column ids are JSON arrays, so never "#".
+const TABLE_NUMBER_ID = '#';
+// Ignores case, and reads digits as numbers: "Item 2" before "Item 10"
+const TABLE_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'accent',
+});
+
+function isPlainObject(value) {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+/**
+ * Default columns: every key found in any record, in the order first seen. A
+ * nested object is split one level. A plain column is kept beside the split
+ * ones when a record holds some other value, or when there is nothing to split.
+ *
+ * A column keeps its key parts as a list, so a real key "user.name" is never
+ * read as "name" inside "user".
+ *
+ * @param {any[]} records
+ * @returns {{ parts: string[], label: string, hidden: boolean }[]}
+ */
+function buildTableColumns(records) {
+  /** @type {Map<string, { plain: boolean, subKeys: Set<string> }>} */
+  const keys = new Map();
+
+  for (const record of records) {
+    for (const key of Object.keys(record)) {
+      let info = keys.get(key);
+      if (!info) {
+        info = { plain: false, subKeys: new Set() };
+        keys.set(key, info);
+      }
+
+      const value = record[key];
+      if (isPlainObject(value)) {
+        for (const subKey of Object.keys(value)) info.subKeys.add(subKey);
+      } else if (value != null) {
+        info.plain = true;
+      }
+    }
+  }
+
+  const columnParts = [];
+  for (const [key, info] of keys) {
+    if (info.plain || info.subKeys.size === 0) columnParts.push([key]);
+    for (const subKey of info.subKeys) columnParts.push([key, subKey]);
+  }
+
+  return columnParts.map((parts, i) => ({
+    parts,
+    label: parts.map((part) => (part === '' ? '(empty key)' : part)).join('.'),
+    hidden: i >= TABLE_DEFAULT_COLUMNS,
+  }));
+}
+
+/**
+ * The value behind one cell. Only the record's own keys are read, so a column
+ * such as "constructor" stays empty for a record that does not have it.
+ *
+ * @param {any} record
+ * @param {string[]} parts
+ */
+function tableCellValue(record, parts) {
+  let value = record;
+  for (const part of parts) {
+    if (!value || !Object.prototype.hasOwnProperty.call(value, part)) return;
+    // A split column reads inside an object only, never an array or a string
+    if (value !== record && !isPlainObject(value)) return;
+    value = value[part];
+  }
+  return value;
+}
+
+/** The full text of one value: a count for an array or object. */
+function tableValueText(value) {
+  if (value == null) return '';
+  if (Array.isArray(value)) {
+    return value.length === 1 ? '1 item' : `${value.length} items`;
+  }
+  if (typeof value === 'object') {
+    const count = Object.keys(value).length;
+    return count === 1 ? '1 key' : `${count} keys`;
+  }
+  return safeOneLine(value, Infinity);
+}
+
+/**
+ * What one value sorts by: null when empty, a number for numbers and for the
+ * count of an array or object, otherwise the text.
+ *
+ * @returns {number|string|null}
+ */
+function tableValueSort(value, text) {
+  if (!text) return null;
+  if (typeof value === 'number') return value;
+  if (Array.isArray(value)) return value.length;
+  if (typeof value === 'object') return Object.keys(value).length;
+  return text;
+}
+
+function tableCellHtml(text) {
+  return escapeHtml(safeOneLine(text, TABLE_CELL_MAX_CHARS));
+}
+
+/**
+ * A column as the table uses it, whether it comes from the data or a template.
+ * `text` is the full text the filter matches, `html` what the cell shows.
+ *
+ * @typedef {Object} TableColumn
+ * @property {string} id
+ * @property {string} label
+ * @property {boolean} hidden Off until the user turns it on
+ * @property {(record: any) => string} text
+ * @property {(record: any) => number|string|null} sortValue
+ * @property {(record: any) => string} html
+ */
+
+/**
+ * A default column. A nested object in a column that is split is shown by the
+ * split columns, not here.
+ *
+ * @param {{ parts: string[], label: string, hidden: boolean }} column
+ * @param {Set<string>} splitKeys
+ * @returns {TableColumn}
+ */
+function defaultTableColumn({ parts, label, hidden }, splitKeys) {
+  const read = (record) => {
+    const value = tableCellValue(record, parts);
+    const shownElsewhere =
+      parts.length === 1 && splitKeys.has(parts[0]) && isPlainObject(value);
+    return shownElsewhere ? undefined : value;
+  };
+  const text = (record) => tableValueText(read(record));
+
+  return {
+    id: JSON.stringify(parts),
+    label,
+    hidden,
+    text,
+    sortValue: (record) => tableValueSort(read(record), text(record)),
+    html: (record) => tableCellHtml(text(record)),
+  };
+}
+
+/** Badges for chip names, up to about the length of a text cell. */
+function tableChipsHtml(names) {
+  const badges = [];
+  let length = 0;
+  for (const name of names) {
+    if (length >= TABLE_CELL_MAX_CHARS) {
+      badges.push('…');
+      break;
+    }
+    length += name.length;
+    badges.push(`<span class="badge">${escapeHtml(name)}</span>`);
+  }
+  return badges.join(' ');
+}
+
+/**
+ * A column from a template field, formatted as in Records mode, on one line.
+ *
+ * @param {any} field
+ * @returns {TableColumn}
+ */
+function templateTableColumn(field) {
+  const path = field.path.trim();
+  const label = field.label.trim();
+  const format = String(field.format || 'text')
+    .trim()
+    .toLowerCase();
+  const read = (record) => getValueAtPath(record, path);
+
+  let text = (record) => tableValueText(read(record));
+  let sortValue = (record) => tableValueSort(read(record), text(record));
+  let html = (record) => tableCellHtml(text(record));
+
+  if (format === 'badge') {
+    html = (record) => {
+      const value = read(record);
+      const shown = text(record);
+      if (!shown || typeof value === 'object') return tableCellHtml(shown);
+      const badgeText = safeOneLine(value, 60);
+      return `<span class="badge${badgeClasses(field, badgeText)}">${escapeHtml(badgeText)}</span>`;
+    };
+  } else if (format === 'date') {
+    text = (record) => safeOneLine(formatDateTime(read(record)), Infinity);
+    // By time, not by how the date is written. Text that is not a date sorts
+    // as text.
+    sortValue = (record) => {
+      const value = read(record);
+      // A date alone sorts as the start of that day in local time, the same
+      // day it shows
+      const time =
+        typeof value === 'string'
+          ? Date.parse(DATE_ONLY.test(value) ? `${value}T00:00` : value)
+          : NaN;
+      return Number.isNaN(time)
+        ? tableValueSort(value, text(record))
+        : time;
+    };
+  } else if (format === 'link') {
+    text = (record) => {
+      const value = read(record);
+      return typeof value === 'string' ? safeOneLine(value, Infinity) : '';
+    };
+    html = (record) => {
+      const value = read(record);
+      if (!looksLikeUrl(value)) return tableCellHtml(text(record));
+      return `<a href="${escapeHtml(value)}" target="_blank" rel="noreferrer">${tableCellHtml(text(record))}</a>`;
+    };
+  } else if (format === 'chips') {
+    const names = (record) => chipNames(read(record));
+    text = (record) => names(record).join(' ');
+    sortValue = (record) => names(record).length || null;
+    html = (record) => tableChipsHtml(names(record));
+  } else if (format === 'multiline') {
+    text = (record) => {
+      const value = read(record);
+      return typeof value === 'string'
+        ? safeOneLine(decodeEntities(value), Infinity)
+        : '';
+    };
+  }
+
+  // The "t:" keeps these apart from the ids of default columns
+  const id = `t:${JSON.stringify([path, label])}`;
+  return { id, label, hidden: false, text, sortValue, html };
+}
+
+/**
+ * The columns a template gives a table: its "table.columns", or else its layout
+ * fields, without the ones that only make sense as blocks.
+ *
+ * @param {any} tpl A validated template
+ * @returns {TableColumn[]}
+ */
+function templateTableColumns(tpl) {
+  const fields =
+    tpl.table?.columns ??
+    tpl.layout
+      .flatMap((section) => section.fields)
+      .filter((f) => {
+        const format = String(f.format || '')
+          .trim()
+          .toLowerCase();
+        const hasSubFields = Array.isArray(f.fields) && f.fields.length;
+        return format !== 'json' && format !== 'kvlist' && !hasSubFields;
+      });
+
+  const columns = fields
+    .filter((f) => f.hidden !== true)
+    .map(templateTableColumn);
+  // The same path and label twice gives one column
+  return [...new Map(columns.map((c) => [c.id, c])).values()];
+}
+
+/**
+ * The one template a table uses, picked by the Template dropdown.
+ *
+ * @param {any[]} records
+ * @returns {{ entry: any, note: string }} `note` says why there is none
+ */
+function chooseTableTemplate(records) {
+  const selected = state.activeTemplateId;
+  if (!selected) return { entry: null, note: '' };
+
+  if (selected === TEMPLATE_AUTO_ID) {
+    const votes = new Map();
+    for (const record of records.slice(0, TABLE_AUTO_SAMPLE)) {
+      const best = getBestTemplateForRecord(record);
+      if (best) votes.set(best.entry, (votes.get(best.entry) || 0) + 1);
+    }
+
+    // A tie goes to the template loaded first
+    let entry = null;
+    for (const candidate of state.templates) {
+      if ((votes.get(candidate) || 0) > (votes.get(entry) || 0)) {
+        entry = candidate;
+      }
+    }
+    return {
+      entry,
+      note: entry ? '' : 'No template matches. Showing default columns.',
+    };
+  }
+
+  const entry = getExplicitActiveTemplate();
+  if (!entry) return { entry: null, note: '' };
+  if (records.some((r) => templateMatchesRecord(entry.template, r))) {
+    return { entry, note: '' };
+  }
+  return {
+    entry: null,
+    note: `${entry.name} matches no record. Showing default columns.`,
+  };
+}
+
+/**
+ * The columns for a table, the line that says where they came from, and the id
+ * of the template that supplied them ('' for default columns).
+ *
+ * @param {any[]} records
+ * @returns {{ columns: TableColumn[], note: string, source: string }}
+ */
+function tableColumnsFor(records) {
+  let { entry, note } = chooseTableTemplate(records);
+
+  if (entry) {
+    const columns = templateTableColumns(entry.template);
+    if (columns.length) {
+      return { columns, note: `Columns from: ${entry.name}`, source: entry.id };
+    }
+    note = `${entry.name} has no table columns. Showing default columns.`;
+  }
+
+  const defaults = buildTableColumns(records);
+  const splitKeys = new Set(
+    defaults.filter((c) => c.parts.length > 1).map((c) => c.parts[0]),
+  );
+  const columns = defaults.map((c) => defaultTableColumn(c, splitKeys));
+  return { columns, note, source: '' };
+}
+
+/** Empty cells go last in both directions; numbers come before text. */
+function compareTableValues(a, b, dir) {
+  if (a === null || b === null) return (a === null) - (b === null);
+
+  const aNumber = typeof a === 'number';
+  const bNumber = typeof b === 'number';
+  let result;
+  if (aNumber && bNumber) result = a - b;
+  else if (aNumber || bNumber) result = aNumber ? -1 : 1;
+  else result = TABLE_COLLATOR.compare(a, b);
+
+  return dir === 'desc' ? -result : result;
+}
+
+function getTableUi(fileId) {
+  if (!state.tableUiByFileId[fileId]) {
+    state.tableUiByFileId[fileId] = {
+      page: 0,
+      sort: null,
+      filter: '',
+      boxes: new Map(),
+      source: '',
+    };
+  }
+  return state.tableUiByFileId[fileId];
+}
+
+function isColumnShown(column, ui) {
+  return ui.boxes.get(column.id) ?? !column.hidden;
+}
+
+/**
+ * The rows to show, as positions in `records`: filtered, then sorted. Only this
+ * list is reordered, never the records.
+ */
+function tableRowOrder(records, shown, ui) {
+  let order = records.map((_, i) => i);
+
+  const needle = ui.filter.toLowerCase();
+  if (needle) {
+    order = order.filter((i) =>
+      shown.some((c) => c.text(records[i]).toLowerCase().includes(needle)),
+    );
+  }
+
+  if (!ui.sort) return order;
+  const { id, dir } = ui.sort;
+
+  if (id === TABLE_NUMBER_ID) return dir === 'desc' ? order.reverse() : order;
+
+  // A sort on a column that is not shown is ignored
+  const column = shown.find((c) => c.id === id);
+  if (!column) return order;
+
+  return order
+    .map((i) => [i, column.sortValue(records[i])])
+    .sort((a, b) => compareTableValues(a[1], b[1], dir))
+    .map(([i]) => i);
+}
+
+function renderTableHeader(id, label, ui, extraClass = '') {
+  const dir = ui.sort?.id === id ? ui.sort.dir : null;
+  const sorted = dir
+    ? ` aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"`
+    : '';
+  const arrow = dir ? (dir === 'asc' ? '▲' : '▼') : '';
+
+  return `<th scope="col" class="${extraClass}"${sorted}>
+    <button type="button" class="table-sort" data-sort="${escapeHtml(id)}">
+      ${escapeHtml(label)}
+      <span class="table-arrow" aria-hidden="true">${arrow}</span>
+    </button>
+  </th>`;
+}
+
+/** The table itself: the headers and one page of rows. */
+function renderTable(records, shown, pageRows, ui) {
+  const head =
+    renderTableHeader(TABLE_NUMBER_ID, '#', ui, 'table-num') +
+    shown.map((c) => renderTableHeader(c.id, c.label, ui)).join('');
+
+  const body = pageRows
+    .map((i) => {
+      const cells = shown.map((c) => `<td>${c.html(records[i])}</td>`).join('');
+      return `<tr tabindex="0" data-row="${i}"><td class="table-num">${i + 1}</td>${cells}</tr>`;
+    })
+    .join('');
+
+  const none = pageRows.length
+    ? ''
+    : `<p class="table-no-match">No rows match</p>`;
+
+  return `
+    <table class="record-table">
+      <thead><tr>${head}</tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+    ${none}
+  `;
+}
+
+/** Show a record picked from the table in Records mode. */
+function openTableRecord(fileId, index) {
+  state.viewModeByFileId[fileId] = 'records';
+  state.selectedRecordIndexByFileId[fileId] = index;
+
+  // The picked record wins over a dataset jump not yet carried over
+  const dsEntry = state.datasetUiByFileId[fileId];
+  if (dsEntry) dsEntry.carryToRecords = false;
+
+  renderViewer();
+
+  if (els.recordSelect.disabled) els.modeSelect.focus();
+  else els.recordSelect.focus();
+}
+
+/**
+ * One row per record, numbered as Records mode counts them. The tools are drawn
+ * once, so the filter box keeps the cursor; only the table is redrawn.
+ *
+ * @param {number} fileId
+ * @param {any[]} records
+ */
+function showTableView(fileId, records) {
+  if (!records.length) {
+    els.viewer.innerHTML = `<div class="empty-state">No records to show</div>`;
+    return;
+  }
+
+  const ui = getTableUi(fileId);
+  const { columns, note, source } = tableColumnsFor(records);
+  // Other columns mean other rows on each page
+  if (ui.source !== source) {
+    ui.source = source;
+    ui.page = 0;
+  }
+
+  const boxes = columns
+    .map(
+      (c, i) => `<label class="table-column">
+        <input type="checkbox" data-column="${i}"${isColumnShown(c, ui) ? ' checked' : ''} />
+        <span>${escapeHtml(c.label)}</span>
+      </label>`,
+    )
+    .join('');
+
+  els.viewer.innerHTML = `
+    <div class="table-view">
+      <div class="table-tools">
+        <input type="search" class="table-filter" placeholder="Filter rows..."
+          aria-label="Filter table rows" autocomplete="off" />
+        <button type="button" class="mini-btn table-columns-btn"
+          aria-expanded="false" aria-controls="tableColumns">Columns</button>
+        <span class="table-count" aria-live="polite"></span>
+        <span class="table-pager">
+          <button type="button" class="mini-btn" data-page="-1">Previous</button>
+          <button type="button" class="mini-btn" data-page="1">Next</button>
+        </span>
+      </div>
+      ${note ? `<p class="table-source">${escapeHtml(note)}</p>` : ''}
+      <div id="tableColumns" class="table-columns" role="group" aria-label="Columns" hidden>${boxes}</div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Table of records"></div>
+    </div>
+  `;
+
+  const view = els.viewer.querySelector('.table-view');
+  const filterInput = view.querySelector('.table-filter');
+  const columnsButton = view.querySelector('.table-columns-btn');
+  const columnList = view.querySelector('.table-columns');
+  const count = view.querySelector('.table-count');
+  const pager = view.querySelector('.table-pager');
+  const [previous, next] = pager.querySelectorAll('button');
+  const box = view.querySelector('.table-scroll');
+
+  const draw = ({ toTop = false } = {}) => {
+    const shown = columns.filter((c) => isColumnShown(c, ui));
+    const order = tableRowOrder(records, shown, ui);
+
+    const pages = Math.max(1, Math.ceil(order.length / TABLE_PAGE_SIZE));
+    ui.page = clamp(ui.page, 0, pages - 1);
+    const first = ui.page * TABLE_PAGE_SIZE;
+    const pageRows = order.slice(first, first + TABLE_PAGE_SIZE);
+
+    const { scrollLeft, scrollTop } = box;
+    const focusedSort = box.contains(document.activeElement)
+      ? document.activeElement.dataset.sort
+      : undefined;
+
+    box.innerHTML = renderTable(records, shown, pageRows, ui);
+    box.scrollLeft = scrollLeft;
+    box.scrollTop = toTop ? 0 : scrollTop;
+
+    if (focusedSort !== undefined) {
+      Array.from(box.querySelectorAll('.table-sort'))
+        .find((b) => b.dataset.sort === focusedSort)
+        ?.focus({ preventScroll: true });
+    }
+
+    const range = pageRows.length
+      ? `Rows ${first + 1}–${first + pageRows.length} of ${order.length}`
+      : 'Rows 0 of 0';
+    count.textContent = ui.filter
+      ? `${range} matches (${records.length} total)`
+      : range;
+
+    const focused = document.activeElement;
+    pager.hidden = pages === 1;
+    previous.disabled = ui.page === 0;
+    next.disabled = ui.page === pages - 1;
+    // Keep the keyboard on the pager when the button just used is now off
+    if (focused === next && next.disabled) previous.focus();
+    if (focused === previous && previous.disabled) next.focus();
+  };
+
+  pager.addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-page]');
+    if (!button) return;
+    ui.page += Number(button.dataset.page);
+    draw({ toTop: true });
+  });
+
+  // The filter is set at once, so a redraw in the meantime uses the current one
+  const drawDebounced = makeDebouncedInputHandler(
+    () => draw({ toTop: true }),
+    200,
+  );
+  filterInput.value = ui.filter;
+  filterInput.addEventListener('input', () => {
+    ui.filter = filterInput.value.trim();
+    ui.page = 0;
+    drawDebounced();
+  });
+
+  const openColumns = (open) => {
+    columnList.hidden = !open;
+    columnsButton.setAttribute('aria-expanded', String(open));
+  };
+  columnsButton.addEventListener('click', (e) => {
+    openColumns(columnList.hidden);
+    // Opened from the keyboard (no mouse click count): go straight to the list,
+    // which would otherwise come after Previous and Next in the Tab order
+    if (!columnList.hidden && e.detail === 0) {
+      columnList.querySelector('input').focus();
+    }
+  });
+  view.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || columnList.hidden) return;
+    e.preventDefault();
+    openColumns(false);
+    columnsButton.focus();
+  });
+
+  columnList.addEventListener('change', (e) => {
+    const column = columns[Number(e.target.dataset.column)];
+    if (!column) return;
+    ui.boxes.set(column.id, e.target.checked);
+    // Hiding the sorted column returns to file order
+    if (!e.target.checked && ui.sort?.id === column.id) ui.sort = null;
+    draw();
+  });
+
+  box.addEventListener('click', (e) => {
+    const sortButton = e.target.closest('.table-sort');
+    if (sortButton) {
+      const id = sortButton.dataset.sort;
+      if (ui.sort?.id !== id) ui.sort = { id, dir: 'asc' };
+      else if (ui.sort.dir === 'asc') ui.sort = { id, dir: 'desc' };
+      else ui.sort = null;
+      ui.page = 0;
+      draw({ toTop: true });
+      return;
+    }
+
+    // A link in a cell is followed, and does not open the record
+    if (e.target.closest('a')) return;
+
+    const row = e.target.closest('tr[data-row]');
+    if (!row) return;
+    // Selecting text in a cell is not a request to open the record
+    const selection = window.getSelection();
+    if (!selection.isCollapsed && row.contains(selection.anchorNode)) return;
+    openTableRecord(fileId, Number(row.dataset.row));
+  });
+
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('tr[data-row]')) return;
+    e.preventDefault();
+    openTableRecord(fileId, Number(e.target.dataset.row));
+  });
+
+  draw();
 }
 
 // ===============================
@@ -4151,6 +4838,32 @@ function stripJsoncComments(input) {
 }
 
 /**
+ * Check the optional "table" block.
+ *
+ * @param {any} table
+ * @returns {string|null} What is wrong, or null
+ */
+function validateTableBlock(table) {
+  if (table == null) return null;
+  if (!isPlainObject(table)) return 'table must be an object if provided.';
+  if (table.columns === undefined) return null;
+  if (!Array.isArray(table.columns) || !table.columns.length) {
+    return 'table.columns must be a non-empty array.';
+  }
+
+  for (const [i, column] of table.columns.entries()) {
+    const where = `table.columns[${i}]`;
+    if (!isPlainObject(column)) return `${where} must be an object.`;
+    for (const key of ['path', 'label']) {
+      if (typeof column[key] !== 'string' || !column[key].trim()) {
+        return `${where}.${key} must be a string.`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Minimal template validation for Step 2.
  * We are NOT supporting logic, loops, conditions, mutation, or anything fancy.
  * If invalid: return { ok:false, error:"..." }
@@ -4206,6 +4919,9 @@ function validateTemplate(t) {
     }
   }
 
+  const tableError = validateTableBlock(t.table);
+  if (tableError) return { ok: false, error: tableError };
+
   // Optional blocks: match, recordLabel. We only sanity check types.
   if (t.match != null) {
     if (typeof t.match !== 'object' || Array.isArray(t.match)) {
@@ -4244,6 +4960,8 @@ async function addTemplateFiles(files) {
   if (!files.length) return;
 
   const errors = [];
+  const hadActive = Boolean(state.activeTemplateId);
+  const countBefore = state.templates.length;
 
   for (const f of files) {
     const n = f.name.toLowerCase();
@@ -4289,6 +5007,13 @@ async function addTemplateFiles(files) {
 
   renderTemplateSelect();
   showTemplateErrors(errors);
+
+  // Redraw only when this changes what is on screen (a first template, or one
+  // more for "Auto" to pick from), so that open sections otherwise stay open
+  const added = state.templates.length > countBefore;
+  if (added && (!hadActive || state.activeTemplateId === TEMPLATE_AUTO_ID)) {
+    renderViewer();
+  }
 }
 
 /**
@@ -4319,7 +5044,7 @@ function renderTemplateSelect() {
     // Only show Auto if there is at least one uploaded template
     ...(hasAny
       ? [
-          `<option value="${TEMPLATE_AUTO_ID}">Auto (best match per record)</option>`,
+          `<option value="${TEMPLATE_AUTO_ID}">Auto (best match)</option>`,
         ]
       : []),
 
@@ -4405,7 +5130,7 @@ function getBestTemplateForRecord(record) {
 }
 
 /**
- * Templates apply ONLY in Records Mode.
+ * Templates apply ONLY in Records and Table mode.
  * Dataset mode is a browsing view and must never apply templates.
  *
  * @param {boolean} datasetMode
@@ -4528,6 +5253,16 @@ const DEFAULT_STARTER_TEMPLATE = {
       // { path: 'Status.Name', prefix: '(', suffix: ')', maxLen: 22 },
     ],
     fallback: 'Record {n}',
+  },
+
+  // Optional columns for Table mode. Without this, the layout fields are used.
+  table: {
+    columns: [
+      { path: 'Title', label: 'Title' },
+      { path: 'Status.Name', label: 'Status', format: 'badge' },
+      { path: 'Priority.Name', label: 'Priority', format: 'badge' },
+      { path: 'DueDate', label: 'Due date', format: 'date' },
+    ],
   },
 
   // Layout is a simple list of sections, each with ordered fields.

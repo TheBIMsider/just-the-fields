@@ -1574,3 +1574,176 @@ mark.jtf-mark {
 .kv .v .raw-json {
   white-space: pre;
 }
+
+/* ================================
+   Table view
+   ================================ */
+
+/* The table scrolls inside its own box: the panel clips its contents, so a
+   header could not stick to the page */
+.table-scroll {
+  max-height: 70vh;
+  overflow: auto;
+  /* A row focused from the keyboard stays clear of the sticky header */
+  scroll-padding-top: 36px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+/* Dark scrollbars to match */
+html[data-theme='dark'] .table-scroll {
+  color-scheme: dark;
+}
+
+.table-scroll:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.record-table {
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+
+.record-table th,
+.record-table td {
+  max-width: 320px;
+  padding: 6px 10px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-bottom: 1px solid var(--border);
+}
+
+.record-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel-2);
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.record-table .table-num {
+  color: var(--muted);
+  font-family: var(--mono);
+  text-align: right;
+}
+
+.record-table tbody tr:hover {
+  background: rgba(92, 200, 255, 0.07);
+}
+
+.record-table tbody tr {
+  cursor: pointer;
+}
+
+.record-table tbody tr:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.table-sort {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.table-sort:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.record-table a {
+  color: var(--accent);
+}
+
+/* Kept inside the cell, which clips what is outside it */
+.record-table a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.table-source {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.table-no-match {
+  margin: 0;
+  padding: 10px;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.table-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+
+.table-filter {
+  width: 240px;
+  max-width: 100%;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--control-border);
+  background: var(--control-bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.table-count {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.table-pager {
+  display: inline-flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.table-pager .mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.table-columns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  max-height: 160px;
+  overflow: auto;
+  margin-bottom: 10px;
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font-size: 13px;
+}
+
+.table-column {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* A wide table scrolls inside the panel instead of widening the page */
+.right-panel {
+  min-width: 0;
+}
