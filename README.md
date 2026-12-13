@@ -53,10 +53,10 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
 
 <figure style="margin-bottom: 24px;">
   <img
-    width="1916"
-    height="917"
+    width="1920"
+    height="993"
     alt="Dataset view in light mode"
-    src="https://github.com/user-attachments/assets/75ebfc14-1c24-40c9-9db6-2cf9567032e9"
+    src="landing/assets/JTF_D_LM.png"
   />
   <figcaption>
     Dataset mode showing a large JSON array (light theme)
@@ -65,22 +65,22 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
 
 <figure>
   <img 
-    width="1901" 
-    height="944" 
+    width="1920" 
+    height="993" 
     alt="Record mode view in dark mode"
-    src="https://github.com/user-attachments/assets/58e2e405-4cb9-4b04-8c61-04773235ccd7"
+    src="landing/assets/JTF_R_DM.png"
   />
   <figcaption>
-    Records mode using a custom Issues template (dark theme)
+    Records mode showing a car record with the record list open (dark theme)
   </figcaption>
 </figure>
 
 <figure style="margin-top: 24px;">
   <img
-    width="1917"
-    height="945"
+    width="1920"
+    height="993"
     alt="Table mode view in light mode"
-    src="landing/assets/JTF_Tables.png"
+    src="landing/assets/JTF_T_SM.png"
   />
   <figcaption>
     Table mode showing a construction issues log (light theme)
@@ -126,6 +126,8 @@ python -m http.server 8080
 ## How JTF views your JSON
 
 JTF automatically adapts to common JSON shapes so you do not have to restructure your data first.
+
+Need more room? The small tab on the edge of the left sidebar hides it, and the same tab brings it back. Your files, searches and place in the viewer stay as they were.
 
 ### Dataset mode
 
