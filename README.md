@@ -28,17 +28,17 @@ Want something quick to test with?
 
 Download one of the sample datasets and drop it into JTF:
 
-- [cars_50.json](samples/mock_cars_50.json)
-- [cars_1000.json](samples/mock_cars_1000.json)
-- [projects.json](samples/mock_projects.json)
-- [support_tickets.json](samples/mock_support_tickets.json)
+- [cars_50.json](samples/mock_cars_50.json): 50 records with price, fuel, transmission and a description, a good one to try with the cars templates
+- [cars_1000.json](samples/mock_cars_1000.json): 1,000 rows, large enough to open in Dataset mode
+- [projects.json](samples/mock_projects.json): 10 projects with budgets, start dates, managers and locations
+- [support_tickets.json](samples/mock_support_tickets.json): 10 tickets with status, priority, customer and assignee
 - [construction_issues.json](samples/mock_construction_issues.json): 250 records, a good one to try in Table mode
 
 These files help demonstrate how JTF handles different JSON shapes.
 
 Dataset-style arrays work well in **Dataset mode**, while structured objects and API-style records are best explored in **Records mode**, which is where most of JTF’s layout and template features live. **Table mode** puts those records side by side, one per row.
 
-_Special thanks to ChatGPT and [Mockaroo](https://mockaroo.com/) for helping generate the sample datasets used in this repository.  
+_Special thanks to AI and [Mockaroo](https://mockaroo.com/) for helping generate the sample datasets used in this repository.  
 Mockaroo provides free sample data generation (up to 1,000 rows), which made it easy to create realistic testing datasets._
 
 ---
@@ -275,5 +275,5 @@ This project is licensed under the BSD-3-Clause License.
 
 ---
 
-_Built with ❤️ & 🤖 AI assistance from ChatGPT by The BIMsider for the AECO community_  
+_Built with ❤️ & 🤖 AI assistance by The BIMsider for the AECO community_  
 _Just the Fields: Your JSON Detective - See what matters._
