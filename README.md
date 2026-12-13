@@ -32,6 +32,7 @@ Download one of the sample datasets and drop it into JTF:
 - [cars_1000.json](samples/mock_cars_1000.json)
 - [projects.json](samples/mock_projects.json)
 - [support_tickets.json](samples/mock_support_tickets.json)
+- [construction_issues.json](samples/mock_construction_issues.json): 250 records, a good one to try in Table mode
 
 These files help demonstrate how JTF handles different JSON shapes.
 

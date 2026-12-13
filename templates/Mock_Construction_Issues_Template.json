@@ -1,0 +1,88 @@
+{
+  "templateVersion": 1,
+  "templateName": "Mock Construction Issues",
+  "description": "A construction issues log, with columns for Table mode.",
+
+  "match": {
+    "requiredKeys": ["issue_number", "trade_tags"]
+  },
+
+  "recordLabel": {
+    "fields": [
+      { "path": "issue_number" },
+      { "path": "title", "prefix": " - ", "maxLen": 50 }
+    ],
+    "fallback": "Issue {n}"
+  },
+
+  "table": {
+    "columns": [
+      { "path": "issue_number", "label": "Number" },
+      { "path": "title", "label": "Title" },
+      { "path": "status", "label": "Status", "format": "badge", "style": "status" },
+      { "path": "priority", "label": "Priority", "format": "badge", "style": "status" },
+      { "path": "assignee.name", "label": "Assignee" },
+      { "path": "assignee.company", "label": "Company" },
+      { "path": "due_date", "label": "Due", "format": "date" },
+      { "path": "location.level", "label": "Level" },
+      { "path": "trade_tags", "label": "Trades", "format": "chips" },
+      { "path": "photo_url", "label": "Photo", "format": "link" },
+      { "path": "comments", "label": "Comments" },
+      { "path": "description", "label": "Description", "format": "multiline" }
+    ]
+  },
+
+  "layout": [
+    {
+      "section": "Issue",
+      "fields": [
+        { "path": "issue_number", "label": "Number" },
+        { "path": "title", "label": "Title" },
+        { "path": "status", "label": "Status", "format": "badge", "style": "status" },
+        { "path": "priority", "label": "Priority", "format": "badge", "style": "status" },
+        { "path": "type", "label": "Type" }
+      ]
+    },
+    {
+      "section": "Assignment",
+      "fields": [
+        { "path": "assignee.name", "label": "Assignee" },
+        { "path": "assignee.company", "label": "Company" },
+        { "path": "assignee.email", "label": "Email" },
+        { "path": "due_date", "label": "Due", "format": "date" },
+        { "path": "created_date", "label": "Created", "format": "date" }
+      ]
+    },
+    {
+      "section": "Location",
+      "fields": [
+        { "path": "location.building", "label": "Building" },
+        { "path": "location.level", "label": "Level" },
+        { "path": "location.area", "label": "Area" }
+      ]
+    },
+    {
+      "section": "Details",
+      "fields": [
+        { "path": "description", "label": "Description", "format": "multiline" },
+        { "path": "trade_tags", "label": "Trades", "format": "chips" },
+        { "path": "photo_url", "label": "Photo", "format": "link" }
+      ]
+    },
+    {
+      "section": "Comments",
+      "fields": [
+        {
+          "path": "comments",
+          "label": "Comments",
+          "format": "json",
+          "fields": [
+            { "path": "author", "label": "Author" },
+            { "path": "date", "label": "Date", "format": "date" },
+            { "path": "text", "label": "Comment" }
+          ]
+        }
+      ]
+    }
+  ]
+}
