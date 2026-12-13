@@ -2186,7 +2186,7 @@ function buildTemplateRecordLabel(tpl, record, index) {
 /**
  * ===============================
  * Session 11 – Templates (Apply + Render)
- * Records Mode ONLY (Dataset Mode must not use templates).
+ * Records and Table mode (Dataset Mode must not use templates).
  * ===============================
  */
 
@@ -2294,6 +2294,103 @@ function buildAllLazy(root) {
 }
 
 /**
+ * The extra classes for a badge: the template's style, and for "status" a color
+ * picked from the value.
+ */
+function badgeClasses(field, badgeText) {
+  let styleClass = '';
+  if (BADGE_STYLES.has(field.style)) {
+    styleClass = ` badge-${field.style}`;
+  }
+
+  if (field && field.style === 'status') {
+    const v = badgeText.toLowerCase();
+
+    if (['open', 'active', 'available'].includes(v))
+      styleClass += ' badge-status-open';
+    else if (['in progress', 'working', 'processing', 'running'].includes(v))
+      styleClass += ' badge-status-progress';
+    else if (['pending', 'waiting', 'review'].includes(v))
+      styleClass += ' badge-status-pending';
+    else if (['closed', 'complete', 'done', 'resolved'].includes(v))
+      styleClass += ' badge-status-closed';
+    else if (['cancelled', 'rejected', 'failed'].includes(v))
+      styleClass += ' badge-status-closed';
+    else if (['critical', 'urgent', 'blocker'].includes(v))
+      styleClass += ' badge-status-critical';
+    else if (['high'].includes(v)) styleClass += ' badge-status-high';
+    else if (['medium', 'normal'].includes(v))
+      styleClass += ' badge-status-medium';
+    else if (['low', 'minor'].includes(v)) styleClass += ' badge-status-low';
+  }
+
+  return styleClass;
+}
+
+/**
+ * The names shown for a "chips" value: text as it is, objects by file name,
+ * person name or email.
+ *
+ * @param {any} value An array or a single object
+ * @returns {string[]}
+ */
+function chipNames(value) {
+  return asArray(value)
+    .map((x) => {
+      if (x == null) return null;
+      if (typeof x === 'string' || typeof x === 'number') return String(x);
+
+      if (typeof x === 'object') {
+        // Files
+        if (x.fileName) return x.fileName;
+
+        // Prefer explicit contact object when present
+        if (x.contact?.fullName && x.contact?.email) {
+          return `${x.contact.fullName} <${x.contact.email}>`;
+        }
+
+        // Generic name + email (covers Workflow 'to' objects)
+        const name =
+          x.name ??
+          x.Name ??
+          x.fullName ??
+          x.FullName ??
+          x.displayName ??
+          x.DisplayName ??
+          x.contact?.fullName ??
+          x.contact?.name ??
+          null;
+
+        const email =
+          x.email ?? x.Email ?? x.mail ?? x.Mail ?? x.contact?.email ?? null;
+
+        if (name && email) return `${name} <${email}>`;
+        if (name) return String(name);
+        if (email) return `<${email}>`;
+
+        return null;
+      }
+
+      return null;
+    })
+    .filter(Boolean)
+    .map((s) => safeOneLine(String(s), 80))
+    .filter(Boolean);
+}
+
+/**
+ * Decode HTML entities (e.g. &nbsp; &#8221; &quot;) that some exporters bake
+ * into stored text, for display only: the result still needs escaping. Uses a
+ * textarea as a safe browser-native decoder -- no innerHTML is written to the
+ * page.
+ */
+function decodeEntities(value) {
+  const txt = document.createElement('textarea');
+  txt.innerHTML = value;
+  return txt.value;
+}
+
+/**
  * Template field renderer.
  * Missing values return '' (silent, no warnings).
  *
@@ -2386,31 +2483,7 @@ function renderTemplateField(record, field) {
     const badgeText = value == null ? '' : safeOneLine(String(value), 60) || '';
     if (!badgeText) return '';
 
-    let styleClass = '';
-    if (BADGE_STYLES.has(field.style)) {
-      styleClass = ` badge-${field.style}`;
-    }
-
-    if (field && field.style === 'status') {
-      const v = badgeText.toLowerCase();
-
-      if (['open', 'active', 'available'].includes(v))
-        styleClass += ' badge-status-open';
-      else if (['in progress', 'working', 'processing', 'running'].includes(v))
-        styleClass += ' badge-status-progress';
-      else if (['pending', 'waiting', 'review'].includes(v))
-        styleClass += ' badge-status-pending';
-      else if (['closed', 'complete', 'done', 'resolved'].includes(v))
-        styleClass += ' badge-status-closed';
-      else if (['cancelled', 'rejected', 'failed'].includes(v))
-        styleClass += ' badge-status-closed';
-      else if (['critical', 'urgent', 'blocker'].includes(v))
-        styleClass += ' badge-status-critical';
-      else if (['high'].includes(v)) styleClass += ' badge-status-high';
-      else if (['medium', 'normal'].includes(v))
-        styleClass += ' badge-status-medium';
-      else if (['low', 'minor'].includes(v)) styleClass += ' badge-status-low';
-    }
+    const styleClass = badgeClasses(field, badgeText);
 
     return renderKVHtml(
       label,
@@ -2419,51 +2492,7 @@ function renderTemplateField(record, field) {
   }
 
   if (format === 'chips') {
-    const arr = asArray(value);
-    if (arr.length === 0) return '';
-
-    const names = arr
-
-      .map((x) => {
-        if (x == null) return null;
-        if (typeof x === 'string' || typeof x === 'number') return String(x);
-
-        if (typeof x === 'object') {
-          // Files
-          if (x.fileName) return x.fileName;
-
-          // Prefer explicit contact object when present
-          if (x.contact?.fullName && x.contact?.email) {
-            return `${x.contact.fullName} <${x.contact.email}>`;
-          }
-
-          // Generic name + email (covers Workflow 'to' objects)
-          const name =
-            x.name ??
-            x.Name ??
-            x.fullName ??
-            x.FullName ??
-            x.displayName ??
-            x.DisplayName ??
-            x.contact?.fullName ??
-            x.contact?.name ??
-            null;
-
-          const email =
-            x.email ?? x.Email ?? x.mail ?? x.Mail ?? x.contact?.email ?? null;
-
-          if (name && email) return `${name} <${email}>`;
-          if (name) return String(name);
-          if (email) return `<${email}>`;
-
-          return null;
-        }
-
-        return null;
-      })
-      .filter(Boolean)
-      .map((s) => safeOneLine(String(s), 80))
-      .filter(Boolean);
+    const names = chipNames(value);
 
     if (!names.length) return '';
 
@@ -2488,13 +2517,7 @@ function renderTemplateField(record, field) {
 
   if (format === 'multiline') {
     if (typeof value !== 'string') return '';
-    // Decode HTML entities (e.g. &nbsp; &#8221; &quot;) that some
-    // exporters bake into stored text. Uses a textarea as a safe
-    // browser-native decoder -- no innerHTML is written to the page.
-    const txt = document.createElement('textarea');
-    txt.innerHTML = value;
-    const decoded = txt.value;
-    return renderKV(label, decoded, { rich: true });
+    return renderKV(label, decodeEntities(value), { rich: true });
   }
 
   if (format === 'kvlist') {
@@ -2564,7 +2587,7 @@ function countTemplateFieldHits(template, record) {
 }
 
 /**
- * Render a template-driven record view (Records Mode only).
+ * Render a template-driven record view (Records Mode).
  * Respects section order and field order.
  * Missing fields simply don't render.
  *
@@ -4094,6 +4117,8 @@ function formatDateTime(value) {
 const TABLE_DEFAULT_COLUMNS = 12;
 const TABLE_CELL_MAX_CHARS = 120;
 const TABLE_PAGE_SIZE = 100;
+// How many records "Auto" looks at to pick the one template for a table
+const TABLE_AUTO_SAMPLE = 100;
 // The sort id of the "#" column. Data column ids are JSON arrays, so never "#".
 const TABLE_NUMBER_ID = '#';
 // Ignores case, and reads digits as numbers: "Item 2" before "Item 10"
@@ -4169,23 +4194,13 @@ function tableCellValue(record, parts) {
   return value;
 }
 
-/**
- * The full text of one cell, shortened only when drawn. A nested object in a
- * column that is split is shown by the split columns, not here.
- *
- * @param {any} record
- * @param {string[]} parts
- * @param {Set<string>} splitKeys
- */
-function tableCellText(record, parts, splitKeys) {
-  const value = tableCellValue(record, parts);
-
+/** The full text of one value: a count for an array or object. */
+function tableValueText(value) {
   if (value == null) return '';
   if (Array.isArray(value)) {
     return value.length === 1 ? '1 item' : `${value.length} items`;
   }
   if (typeof value === 'object') {
-    if (parts.length === 1 && splitKeys.has(parts[0])) return '';
     const count = Object.keys(value).length;
     return count === 1 ? '1 key' : `${count} keys`;
   }
@@ -4193,20 +4208,236 @@ function tableCellText(record, parts, splitKeys) {
 }
 
 /**
- * What one cell sorts by: null when empty, a number for numbers and for the
+ * What one value sorts by: null when empty, a number for numbers and for the
  * count of an array or object, otherwise the text.
  *
  * @returns {number|string|null}
  */
-function tableSortValue(record, parts, splitKeys) {
-  const text = tableCellText(record, parts, splitKeys);
+function tableValueSort(value, text) {
   if (!text) return null;
-
-  const value = tableCellValue(record, parts);
   if (typeof value === 'number') return value;
   if (Array.isArray(value)) return value.length;
   if (typeof value === 'object') return Object.keys(value).length;
   return text;
+}
+
+function tableCellHtml(text) {
+  return escapeHtml(safeOneLine(text, TABLE_CELL_MAX_CHARS));
+}
+
+/**
+ * A column as the table uses it, whether it comes from the data or a template.
+ * `text` is the full text the filter matches, `html` what the cell shows.
+ *
+ * @typedef {Object} TableColumn
+ * @property {string} id
+ * @property {string} label
+ * @property {boolean} hidden Off until the user turns it on
+ * @property {(record: any) => string} text
+ * @property {(record: any) => number|string|null} sortValue
+ * @property {(record: any) => string} html
+ */
+
+/**
+ * A default column. A nested object in a column that is split is shown by the
+ * split columns, not here.
+ *
+ * @param {{ parts: string[], label: string, hidden: boolean }} column
+ * @param {Set<string>} splitKeys
+ * @returns {TableColumn}
+ */
+function defaultTableColumn({ parts, label, hidden }, splitKeys) {
+  const read = (record) => {
+    const value = tableCellValue(record, parts);
+    const shownElsewhere =
+      parts.length === 1 && splitKeys.has(parts[0]) && isPlainObject(value);
+    return shownElsewhere ? undefined : value;
+  };
+  const text = (record) => tableValueText(read(record));
+
+  return {
+    id: JSON.stringify(parts),
+    label,
+    hidden,
+    text,
+    sortValue: (record) => tableValueSort(read(record), text(record)),
+    html: (record) => tableCellHtml(text(record)),
+  };
+}
+
+/** Badges for chip names, up to about the length of a text cell. */
+function tableChipsHtml(names) {
+  const badges = [];
+  let length = 0;
+  for (const name of names) {
+    if (length >= TABLE_CELL_MAX_CHARS) {
+      badges.push('…');
+      break;
+    }
+    length += name.length;
+    badges.push(`<span class="badge">${escapeHtml(name)}</span>`);
+  }
+  return badges.join(' ');
+}
+
+/**
+ * A column from a template field, formatted as in Records mode, on one line.
+ *
+ * @param {any} field
+ * @returns {TableColumn}
+ */
+function templateTableColumn(field) {
+  const path = field.path.trim();
+  const label = field.label.trim();
+  const format = String(field.format || 'text')
+    .trim()
+    .toLowerCase();
+  const read = (record) => getValueAtPath(record, path);
+
+  let text = (record) => tableValueText(read(record));
+  let sortValue = (record) => tableValueSort(read(record), text(record));
+  let html = (record) => tableCellHtml(text(record));
+
+  if (format === 'badge') {
+    html = (record) => {
+      const value = read(record);
+      const shown = text(record);
+      if (!shown || typeof value === 'object') return tableCellHtml(shown);
+      const badgeText = safeOneLine(value, 60);
+      return `<span class="badge${badgeClasses(field, badgeText)}">${escapeHtml(badgeText)}</span>`;
+    };
+  } else if (format === 'date') {
+    text = (record) => safeOneLine(formatDateTime(read(record)), Infinity);
+    // By time, not by how the date is written. Text that is not a date sorts
+    // as text.
+    sortValue = (record) => {
+      const value = read(record);
+      const time = typeof value === 'string' ? Date.parse(value) : NaN;
+      return Number.isNaN(time)
+        ? tableValueSort(value, text(record))
+        : time;
+    };
+  } else if (format === 'link') {
+    text = (record) => {
+      const value = read(record);
+      return typeof value === 'string' ? safeOneLine(value, Infinity) : '';
+    };
+    html = (record) => {
+      const value = read(record);
+      if (!looksLikeUrl(value)) return tableCellHtml(text(record));
+      return `<a href="${escapeHtml(value)}" target="_blank" rel="noreferrer">${tableCellHtml(text(record))}</a>`;
+    };
+  } else if (format === 'chips') {
+    const names = (record) => chipNames(read(record));
+    text = (record) => names(record).join(' ');
+    sortValue = (record) => names(record).length || null;
+    html = (record) => tableChipsHtml(names(record));
+  } else if (format === 'multiline') {
+    text = (record) => {
+      const value = read(record);
+      return typeof value === 'string'
+        ? safeOneLine(decodeEntities(value), Infinity)
+        : '';
+    };
+  }
+
+  // The "t:" keeps these apart from the ids of default columns
+  const id = `t:${JSON.stringify([path, label])}`;
+  return { id, label, hidden: false, text, sortValue, html };
+}
+
+/**
+ * The columns a template gives a table: its "table.columns", or else its layout
+ * fields, without the ones that only make sense as blocks.
+ *
+ * @param {any} tpl A validated template
+ * @returns {TableColumn[]}
+ */
+function templateTableColumns(tpl) {
+  const fields =
+    tpl.table?.columns ??
+    tpl.layout
+      .flatMap((section) => section.fields)
+      .filter((f) => {
+        const format = String(f.format || '')
+          .trim()
+          .toLowerCase();
+        const hasSubFields = Array.isArray(f.fields) && f.fields.length;
+        return format !== 'json' && format !== 'kvlist' && !hasSubFields;
+      });
+
+  const columns = fields
+    .filter((f) => f.hidden !== true)
+    .map(templateTableColumn);
+  // The same path and label twice gives one column
+  return [...new Map(columns.map((c) => [c.id, c])).values()];
+}
+
+/**
+ * The one template a table uses, picked by the Template dropdown.
+ *
+ * @param {any[]} records
+ * @returns {{ entry: any, note: string }} `note` says why there is none
+ */
+function chooseTableTemplate(records) {
+  const selected = state.activeTemplateId;
+  if (!selected) return { entry: null, note: '' };
+
+  if (selected === TEMPLATE_AUTO_ID) {
+    const votes = new Map();
+    for (const record of records.slice(0, TABLE_AUTO_SAMPLE)) {
+      const best = getBestTemplateForRecord(record);
+      if (best) votes.set(best.entry, (votes.get(best.entry) || 0) + 1);
+    }
+
+    // A tie goes to the template loaded first
+    let entry = null;
+    for (const candidate of state.templates) {
+      if ((votes.get(candidate) || 0) > (votes.get(entry) || 0)) {
+        entry = candidate;
+      }
+    }
+    return {
+      entry,
+      note: entry ? '' : 'No template matches. Showing default columns.',
+    };
+  }
+
+  const entry = getExplicitActiveTemplate();
+  if (!entry) return { entry: null, note: '' };
+  if (records.some((r) => templateMatchesRecord(entry.template, r))) {
+    return { entry, note: '' };
+  }
+  return {
+    entry: null,
+    note: `${entry.name} matches no record. Showing default columns.`,
+  };
+}
+
+/**
+ * The columns for a table, the line that says where they came from, and the id
+ * of the template that supplied them ('' for default columns).
+ *
+ * @param {any[]} records
+ * @returns {{ columns: TableColumn[], note: string, source: string }}
+ */
+function tableColumnsFor(records) {
+  let { entry, note } = chooseTableTemplate(records);
+
+  if (entry) {
+    const columns = templateTableColumns(entry.template);
+    if (columns.length) {
+      return { columns, note: `Columns from: ${entry.name}`, source: entry.id };
+    }
+    note = `${entry.name} has no table columns. Showing default columns.`;
+  }
+
+  const defaults = buildTableColumns(records);
+  const splitKeys = new Set(
+    defaults.filter((c) => c.parts.length > 1).map((c) => c.parts[0]),
+  );
+  const columns = defaults.map((c) => defaultTableColumn(c, splitKeys));
+  return { columns, note, source: '' };
 }
 
 /** Empty cells go last in both directions; numbers come before text. */
@@ -4230,6 +4461,7 @@ function getTableUi(fileId) {
       sort: null,
       filter: '',
       boxes: new Map(),
+      source: '',
     };
   }
   return state.tableUiByFileId[fileId];
@@ -4243,17 +4475,13 @@ function isColumnShown(column, ui) {
  * The rows to show, as positions in `records`: filtered, then sorted. Only this
  * list is reordered, never the records.
  */
-function tableRowOrder(records, shown, splitKeys, ui) {
+function tableRowOrder(records, shown, ui) {
   let order = records.map((_, i) => i);
 
   const needle = ui.filter.toLowerCase();
   if (needle) {
     order = order.filter((i) =>
-      shown.some((c) =>
-        tableCellText(records[i], c.parts, splitKeys)
-          .toLowerCase()
-          .includes(needle),
-      ),
+      shown.some((c) => c.text(records[i]).toLowerCase().includes(needle)),
     );
   }
 
@@ -4267,7 +4495,7 @@ function tableRowOrder(records, shown, splitKeys, ui) {
   if (!column) return order;
 
   return order
-    .map((i) => [i, tableSortValue(records[i], column.parts, splitKeys)])
+    .map((i) => [i, column.sortValue(records[i])])
     .sort((a, b) => compareTableValues(a[1], b[1], dir))
     .map(([i]) => i);
 }
@@ -4288,22 +4516,14 @@ function renderTableHeader(id, label, ui, extraClass = '') {
 }
 
 /** The table itself: the headers and one page of rows. */
-function renderTable(records, shown, splitKeys, pageRows, ui) {
+function renderTable(records, shown, pageRows, ui) {
   const head =
     renderTableHeader(TABLE_NUMBER_ID, '#', ui, 'table-num') +
     shown.map((c) => renderTableHeader(c.id, c.label, ui)).join('');
 
   const body = pageRows
     .map((i) => {
-      const cells = shown
-        .map((c) => {
-          const text = safeOneLine(
-            tableCellText(records[i], c.parts, splitKeys),
-            TABLE_CELL_MAX_CHARS,
-          );
-          return `<td>${escapeHtml(text)}</td>`;
-        })
-        .join('');
+      const cells = shown.map((c) => `<td>${c.html(records[i])}</td>`).join('');
       return `<tr tabindex="0" data-row="${i}"><td class="table-num">${i + 1}</td>${cells}</tr>`;
     })
     .join('');
@@ -4350,13 +4570,12 @@ function showTableView(fileId, records) {
   }
 
   const ui = getTableUi(fileId);
-  const columns = buildTableColumns(records).map((c) => ({
-    ...c,
-    id: JSON.stringify(c.parts),
-  }));
-  const splitKeys = new Set(
-    columns.filter((c) => c.parts.length > 1).map((c) => c.parts[0]),
-  );
+  const { columns, note, source } = tableColumnsFor(records);
+  // Other columns mean other rows on each page
+  if (ui.source !== source) {
+    ui.source = source;
+    ui.page = 0;
+  }
 
   const boxes = columns
     .map(
@@ -4380,6 +4599,7 @@ function showTableView(fileId, records) {
           <button type="button" class="mini-btn" data-page="1">Next</button>
         </span>
       </div>
+      ${note ? `<p class="table-source">${escapeHtml(note)}</p>` : ''}
       <div id="tableColumns" class="table-columns" role="group" aria-label="Columns" hidden>${boxes}</div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Table of records"></div>
     </div>
@@ -4396,7 +4616,7 @@ function showTableView(fileId, records) {
 
   const draw = ({ toTop = false } = {}) => {
     const shown = columns.filter((c) => isColumnShown(c, ui));
-    const order = tableRowOrder(records, shown, splitKeys, ui);
+    const order = tableRowOrder(records, shown, ui);
 
     const pages = Math.max(1, Math.ceil(order.length / TABLE_PAGE_SIZE));
     ui.page = clamp(ui.page, 0, pages - 1);
@@ -4408,7 +4628,7 @@ function showTableView(fileId, records) {
       ? document.activeElement.dataset.sort
       : undefined;
 
-    box.innerHTML = renderTable(records, shown, splitKeys, pageRows, ui);
+    box.innerHTML = renderTable(records, shown, pageRows, ui);
     box.scrollLeft = scrollLeft;
     box.scrollTop = toTop ? 0 : scrollTop;
 
@@ -4492,6 +4712,9 @@ function showTableView(fileId, records) {
       draw({ toTop: true });
       return;
     }
+
+    // A link in a cell is followed, and does not open the record
+    if (e.target.closest('a')) return;
 
     const row = e.target.closest('tr[data-row]');
     if (!row) return;
@@ -4600,6 +4823,32 @@ function stripJsoncComments(input) {
 }
 
 /**
+ * Check the optional "table" block.
+ *
+ * @param {any} table
+ * @returns {string|null} What is wrong, or null
+ */
+function validateTableBlock(table) {
+  if (table == null) return null;
+  if (!isPlainObject(table)) return 'table must be an object if provided.';
+  if (table.columns === undefined) return null;
+  if (!Array.isArray(table.columns) || !table.columns.length) {
+    return 'table.columns must be a non-empty array.';
+  }
+
+  for (const [i, column] of table.columns.entries()) {
+    const where = `table.columns[${i}]`;
+    if (!isPlainObject(column)) return `${where} must be an object.`;
+    for (const key of ['path', 'label']) {
+      if (typeof column[key] !== 'string' || !column[key].trim()) {
+        return `${where}.${key} must be a string.`;
+      }
+    }
+  }
+  return null;
+}
+
+/**
  * Minimal template validation for Step 2.
  * We are NOT supporting logic, loops, conditions, mutation, or anything fancy.
  * If invalid: return { ok:false, error:"..." }
@@ -4654,6 +4903,9 @@ function validateTemplate(t) {
       }
     }
   }
+
+  const tableError = validateTableBlock(t.table);
+  if (tableError) return { ok: false, error: tableError };
 
   // Optional blocks: match, recordLabel. We only sanity check types.
   if (t.match != null) {
@@ -4854,7 +5106,7 @@ function getBestTemplateForRecord(record) {
 }
 
 /**
- * Templates apply ONLY in Records Mode.
+ * Templates apply ONLY in Records and Table mode.
  * Dataset mode is a browsing view and must never apply templates.
  *
  * @param {boolean} datasetMode
@@ -4977,6 +5229,16 @@ const DEFAULT_STARTER_TEMPLATE = {
       // { path: 'Status.Name', prefix: '(', suffix: ')', maxLen: 22 },
     ],
     fallback: 'Record {n}',
+  },
+
+  // Optional columns for Table mode. Without this, the layout fields are used.
+  table: {
+    columns: [
+      { path: 'Title', label: 'Title' },
+      { path: 'Status.Name', label: 'Status', format: 'badge' },
+      { path: 'Priority.Name', label: 'Priority', format: 'badge' },
+      { path: 'DueDate', label: 'Due date', format: 'date' },
+    ],
   },
 
   // Layout is a simple list of sections, each with ordered fields.

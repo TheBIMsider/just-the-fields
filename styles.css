@@ -1663,6 +1663,23 @@ html[data-theme='dark'] .table-scroll {
   outline-offset: 2px;
 }
 
+.record-table a {
+  color: var(--accent);
+}
+
+/* Kept inside the cell, which clips what is outside it */
+.record-table a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.table-source {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
 .table-no-match {
   margin: 0;
   padding: 10px;

@@ -15,6 +15,17 @@
     "fallback": "Ticket {n}"
   },
 
+  "table": {
+    "columns": [
+      { "path": "title", "label": "Title" },
+      { "path": "status", "label": "Status", "format": "badge", "style": "status" },
+      { "path": "priority", "label": "Priority", "format": "badge", "style": "status" },
+      { "path": "created_date", "label": "Created", "format": "date" },
+      { "path": "customer.name", "label": "Company" },
+      { "path": "assigned_to", "label": "Assigned To" }
+    ]
+  },
+
   "layout": [
 
     {

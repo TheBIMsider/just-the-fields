@@ -12,6 +12,14 @@
     ],
     "fallback": "Record {n}"
   },
+  "table": {
+    "columns": [
+      { "path": "Title", "label": "Title" },
+      { "path": "Status.Name", "label": "Status", "format": "badge", "style": "status" },
+      { "path": "Priority.Name", "label": "Priority", "format": "badge", "style": "status" },
+      { "path": "DueDate", "label": "Due Date", "format": "date" }
+    ]
+  },
   "layout": [
     {
       "section": "Header",
