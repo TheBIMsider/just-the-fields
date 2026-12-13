@@ -4102,6 +4102,9 @@ function formatPerson(p) {
   return '';
 }
 
+// A date with no time, such as "2025-02-01"
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
 function formatDateTime(value) {
   if (!value) return '';
   if (typeof value !== 'string') return String(value);
@@ -4109,6 +4112,11 @@ function formatDateTime(value) {
   // Handles "2023-01-05T23:21:29.59" and ISO-like strings
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) return value;
+  // A date alone is read as midnight UTC, so it is shown in UTC too: in local
+  // time it would be the day before, west of Greenwich
+  if (DATE_ONLY.test(value)) {
+    return d.toLocaleDateString(undefined, { timeZone: 'UTC' });
+  }
   return d.toLocaleString();
 }
 
@@ -4314,7 +4322,12 @@ function templateTableColumn(field) {
     // as text.
     sortValue = (record) => {
       const value = read(record);
-      const time = typeof value === 'string' ? Date.parse(value) : NaN;
+      // A date alone sorts as the start of that day in local time, the same
+      // day it shows
+      const time =
+        typeof value === 'string'
+          ? Date.parse(DATE_ONLY.test(value) ? `${value}T00:00` : value)
+          : NaN;
       return Number.isNaN(time)
         ? tableValueSort(value, text(record))
         : time;
