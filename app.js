@@ -10,7 +10,7 @@
   - Templates (download/upload, Auto best match, record labels)
   - Collapsible objects/arrays + compact rendering
   - Raw JSON view
-  - Light/Dark theme toggle
+  - Light/Dark/System theme choice
 */
 
 'use strict';
@@ -21,6 +21,9 @@
 
 // Special template-select value for “Auto (best match)”
 const TEMPLATE_AUTO_ID = '__auto__';
+
+// The operating system's light/dark setting, used when the theme is System
+const systemDarkQuery = window.matchMedia('(prefers-color-scheme: dark)');
 
 // Most results Global Search lists. It says so when there are more.
 const GLOBAL_SEARCH_MAX_RESULTS = 200;
@@ -87,7 +90,7 @@ const els = {
   includeCollapsedToggle: document.getElementById('includeCollapsedToggle'),
   includeCollapsedLabel: document.getElementById('includeCollapsedLabel'),
   rawToggle: document.getElementById('rawToggle'),
-  themeToggle: document.getElementById('themeToggle'),
+  themeSelect: document.getElementById('themeSelect'),
   pathToggle: document.getElementById('pathToggle'),
   datasetBar: document.getElementById('datasetBar'),
   datasetFilter: document.getElementById('datasetFilter'),
@@ -145,8 +148,8 @@ const state = {
   showPaths: false,
   showRaw: false,
 
-  // Theme: 'light' or 'dark'
-  theme: 'light',
+  // Theme choice: 'light', 'dark' or 'system'
+  theme: 'system',
 
   // Dataset mode UI state per file (Session 6)
   /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string, carryToRecords?: boolean }>} */
@@ -257,51 +260,39 @@ function asArray(value) {
   return [];
 }
 
-function updateThemeButton() {
-  if (!els.themeToggle) return;
-
-  // Button shows the *opposite* of what’s active:
-  // - active light => button says “Dark mode”
-  // - active dark  => button says “Light mode”
-  const nextTheme = state.theme === 'dark' ? 'light' : 'dark';
-  const nextLabel = nextTheme === 'dark' ? 'Dark mode' : 'Light mode';
-  const nextIcon = nextTheme === 'dark' ? '🌙' : '☀️';
-
-  const iconEl = els.themeToggle.querySelector('.theme-icon');
-  const textEl = els.themeToggle.querySelector('.theme-text');
-
-  if (iconEl) iconEl.textContent = nextIcon;
-  if (textEl) textEl.textContent = nextLabel;
-
-  // aria-pressed reflects the *current* active state (pressed = dark is active)
-  els.themeToggle.setAttribute('aria-pressed', String(state.theme === 'dark'));
-}
-
+/**
+ * Set up the theme dropdown and follow the operating system while the
+ * choice is System.
+ */
 function initTheme() {
-  const saved = readThemePreference();
-  state.theme = saved || 'light';
+  state.theme = readThemePreference() || 'system';
   applyTheme(state.theme);
-  updateThemeButton();
 
-  if (els.themeToggle) {
-    els.themeToggle.addEventListener('click', () => {
-      const next = state.theme === 'dark' ? 'light' : 'dark';
-      state.theme = next;
-      applyTheme(next);
-      writeThemePreference(next);
-      updateThemeButton();
+  if (els.themeSelect) {
+    els.themeSelect.value = state.theme;
+    els.themeSelect.addEventListener('change', () => {
+      state.theme = els.themeSelect.value;
+      applyTheme(state.theme);
+      writeThemePreference(state.theme);
     });
   }
+
+  systemDarkQuery.addEventListener('change', () => {
+    if (state.theme === 'system') applyTheme(state.theme);
+  });
 }
 
 /**
  * Apply theme to the app and to Prism CSS links.
- * @param {'light'|'dark'} theme
+ * @param {'light'|'dark'|'system'} choice
  */
-function applyTheme(theme) {
+function applyTheme(choice) {
+  const useDark =
+    choice === 'dark' || (choice === 'system' && systemDarkQuery.matches);
+
   document.documentElement.setAttribute(
     'data-theme',
-    theme === 'dark' ? 'dark' : 'light',
+    useDark ? 'dark' : 'light',
   );
 
   // Prism theme links
@@ -309,7 +300,6 @@ function applyTheme(theme) {
   const prismDark = document.getElementById('prismDark');
 
   if (prismLight && prismDark) {
-    const useDark = theme === 'dark';
     prismLight.disabled = useDark;
     prismDark.disabled = !useDark;
   }
@@ -318,14 +308,14 @@ function applyTheme(theme) {
 function readThemePreference() {
   try {
     const v = localStorage.getItem('jtfTheme');
-    if (v === 'light' || v === 'dark') return v;
+    if (v === 'light' || v === 'dark' || v === 'system') return v;
     return null;
   } catch {
     return null;
   }
 }
 
-/** @param {'light'|'dark'} theme */
+/** @param {'light'|'dark'|'system'} theme */
 function writeThemePreference(theme) {
   try {
     localStorage.setItem('jtfTheme', theme);

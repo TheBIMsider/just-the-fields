@@ -159,38 +159,6 @@ body {
   color: var(--muted);
 }
 
-.theme-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--control-border);
-  background: var(--control-bg);
-  color: var(--text);
-  font-size: 13px;
-  cursor: pointer;
-  user-select: none;
-}
-
-.theme-btn:hover {
-  border-color: var(--border);
-}
-
-.theme-btn:active {
-  transform: translateY(1px);
-}
-
-.theme-btn:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 2px;
-}
-
-.theme-btn .theme-icon {
-  width: 1em;
-  text-align: center;
-}
-
 .brand h1 {
   font-size: 20px;
   margin: 0;
@@ -749,7 +717,8 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 }
 
 .record-picker,
-.mode-picker {
+.mode-picker,
+.theme-picker {
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -771,7 +740,8 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 }
 
 .record-picker select,
-.mode-picker select {
+.mode-picker select,
+.theme-picker select {
   min-width: 0;
   max-width: 100%;
   border-radius: 10px;

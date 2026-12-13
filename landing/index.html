@@ -50,16 +50,14 @@
             >GitHub</a
           >
 
-          <button
-            class="theme-btn"
-            id="themeBtn"
-            type="button"
-            aria-label="Toggle theme"
-            title="Toggle light/dark"
-          >
-            <span class="theme-btn-icon" aria-hidden="true">☾</span>
-            <span class="theme-btn-text">Theme</span>
-          </button>
+          <label class="theme-picker">
+            <span class="theme-picker-text">Theme</span>
+            <select id="themeSelect">
+              <option value="system">System</option>
+              <option value="light">Light</option>
+              <option value="dark">Dark</option>
+            </select>
+          </label>
         </div>
       </div>
     </header>
