@@ -2407,6 +2407,8 @@ function decodeEntities(value) {
  * @returns {string}
  */
 function renderTemplateField(record, field) {
+  if (field.hidden === true) return '';
+
   const path = String(field.path || '').trim();
   const label = String(field.label || '').trim();
   const format = String(field.format || 'text')
@@ -2560,7 +2562,7 @@ function countTemplateFieldHits(template, record) {
     if (!sec || typeof sec !== 'object') continue;
     const fields = Array.isArray(sec.fields) ? sec.fields : [];
     for (const f of fields) {
-      if (!f || typeof f !== 'object') continue;
+      if (!f || typeof f !== 'object' || f.hidden === true) continue;
       const p = String(f.path || '').trim();
       if (!p) continue;
 
@@ -4945,6 +4947,8 @@ async function addTemplateFiles(files) {
   if (!files.length) return;
 
   const errors = [];
+  const hadActive = Boolean(state.activeTemplateId);
+  const countBefore = state.templates.length;
 
   for (const f of files) {
     const n = f.name.toLowerCase();
@@ -4990,6 +4994,13 @@ async function addTemplateFiles(files) {
 
   renderTemplateSelect();
   showTemplateErrors(errors);
+
+  // Redraw only when this changes what is on screen (a first template, or one
+  // more for "Auto" to pick from), so that open sections otherwise stay open
+  const added = state.templates.length > countBefore;
+  if (added && (!hadActive || state.activeTemplateId === TEMPLATE_AUTO_ID)) {
+    renderViewer();
+  }
 }
 
 /**
