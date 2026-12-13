@@ -26,7 +26,7 @@ A Content Security Policy blocks the viewer from connecting to other servers, so
 
 Want something quick to test with?
 
-Download one of the sample datasets and drop it into JTF:
+Download a sample from the [templates and samples page](https://thebimsider.github.io/just-the-fields/templates/index.html#samples) and drop it into JTF. The links below show each file on GitHub:
 
 - [cars_50.json](samples/mock_cars_50.json): 50 records with price, fuel, transmission and a description, a good one to try with the cars templates
 - [cars_1000.json](samples/mock_cars_1000.json): 1,000 rows, large enough to open in Dataset mode
@@ -219,7 +219,7 @@ Want the how-to? Start here: [Templates in JTF](docs/templates.md)
 ## Getting started with templates
 
 - Click **Download** in the Templates panel to get a starter file
-- Or open the [starter templates page](https://thebimsider.github.io/just-the-fields/templates/index.html) (if it opens in your browser, use Save As)
+- Or download one from the [templates and samples page](https://thebimsider.github.io/just-the-fields/templates/index.html)
 - Edit paths and labels (templates can be `.json` or `.jsonc`)
 - Upload the template back into JTF. If it does not load, JTF shows its file name and the reason
 - Click **Clear** to remove the template selection. Your files stay loaded
