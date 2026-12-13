@@ -40,17 +40,15 @@
           <p class="tagline">Your JSON Detective — See what matters.</p>
         </div>
 
-        <!-- Theme toggle (app-level, not buried in viewer controls) -->
-        <button
-          id="themeToggle"
-          class="theme-btn"
-          type="button"
-          aria-pressed="false"
-          title="Switch light/dark theme"
-        >
-          <span class="theme-icon" aria-hidden="true">🌙</span>
-          <span class="theme-text">Dark mode</span>
-        </button>
+        <!-- Theme choice (app-level, not buried in viewer controls) -->
+        <label class="theme-picker">
+          <span>Theme</span>
+          <select id="themeSelect">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
+        </label>
       </div>
     </header>
 
