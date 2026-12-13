@@ -75,6 +75,18 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
   </figcaption>
 </figure>
 
+<figure style="margin-top: 24px;">
+  <img
+    width="1917"
+    height="945"
+    alt="Table mode view in light mode"
+    src="landing/assets/JTF_Tables.png"
+  />
+  <figcaption>
+    Table mode showing a construction issues log (light theme)
+  </figcaption>
+</figure>
+
 ---
 
 ## What JTF is not
