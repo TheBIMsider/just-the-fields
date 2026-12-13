@@ -74,6 +74,9 @@ class LoadedFile {
 ------------------------------------------------------------ */
 
 const els = {
+  app: document.querySelector('.app'),
+  leftPanel: document.getElementById('leftPanel'),
+  panelToggleBtn: document.getElementById('panelToggleBtn'),
   dropZone: document.getElementById('dropZone'),
   fileInput: document.getElementById('fileInput'),
   fileList: document.getElementById('fileList'),
@@ -116,6 +119,7 @@ const els = {
   globalSearchInput: document.getElementById('globalSearchInput'),
   globalSearchResults: document.getElementById('globalSearchResults'),
   globalSearchMeta: document.getElementById('globalSearchMeta'),
+  globalSearchAction: document.getElementById('globalSearchAction'),
   globalSearchClearBtn: document.getElementById('globalSearchClearBtn'),
 };
 
@@ -437,6 +441,10 @@ function init() {
     els.templateSelect.focus();
   });
 
+  els.panelToggleBtn.addEventListener('click', () => {
+    setLeftPanelOpen(els.leftPanel.hidden);
+  });
+
   els.clearFilesBtn.addEventListener('click', () => {
     clearAll();
     els.dropZone.focus();
@@ -606,6 +614,20 @@ function init() {
   // Global Search (left panel) initial state
   syncGlobalSearchEnabled();
   renderGlobalSearch();
+}
+
+/**
+ * Show or hide the left panel. The panel stays in the page, so its contents are
+ * unchanged when it comes back. The choice is not saved.
+ * @param {boolean} isOpen
+ */
+function setLeftPanelOpen(isOpen) {
+  els.leftPanel.hidden = !isOpen;
+  els.app.classList.toggle('is-panel-closed', !isOpen);
+  els.panelToggleBtn.setAttribute('aria-expanded', String(isOpen));
+  const label = isOpen ? 'Hide sidebar' : 'Show sidebar';
+  els.panelToggleBtn.setAttribute('aria-label', label);
+  els.panelToggleBtn.title = label;
 }
 
 /** Drag events */
@@ -922,13 +944,15 @@ function renderGlobalSearch() {
   if (
     !els.globalSearchPanel ||
     !els.globalSearchToggle ||
-    !els.globalSearchMeta
+    !els.globalSearchMeta ||
+    !els.globalSearchAction
   )
     return;
 
   const open = Boolean(state.globalSearch.isOpen);
   els.globalSearchToggle.setAttribute('aria-expanded', open ? 'true' : 'false');
   els.globalSearchPanel.hidden = !open;
+  els.globalSearchAction.textContent = open ? 'Close' : 'Open';
 
   // Meta text
   const q = (state.globalSearch.query || '').trim();
@@ -939,7 +963,7 @@ function renderGlobalSearch() {
   const cutOff = count > GLOBAL_SEARCH_MAX_RESULTS;
 
   if (!open) {
-    els.globalSearchMeta.textContent = 'Closed';
+    els.globalSearchMeta.textContent = '';
     return;
   }
 

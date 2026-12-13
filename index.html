@@ -53,7 +53,7 @@
     </header>
 
     <main class="app">
-      <section class="left-panel" aria-label="Files">
+      <section id="leftPanel" class="left-panel" aria-label="Files">
         <div class="panel-header files-header">
           <div class="files-header-row files-header-top">
             <h2>Templates</h2>
@@ -136,7 +136,8 @@
             title="Search across all uploaded JSON files"
           >
             <span class="global-search-title">Global search</span>
-            <span class="global-search-meta" id="globalSearchMeta">Closed</span>
+            <span class="global-search-meta" id="globalSearchMeta"></span>
+            <span class="mini-btn" id="globalSearchAction">Open</span>
           </button>
 
           <div id="globalSearchPanel" class="global-search-panel" hidden>
@@ -211,6 +212,17 @@
           <!-- Populated by app.js -->
         </div>
       </section>
+
+      <!-- Tab on the panel's edge; the triangle is drawn by styles.css -->
+      <button
+        id="panelToggleBtn"
+        class="panel-tab"
+        type="button"
+        aria-controls="leftPanel"
+        aria-expanded="true"
+        aria-label="Hide sidebar"
+        title="Hide sidebar"
+      ></button>
 
       <section class="right-panel" aria-label="Viewer">
         <div class="viewer-toolbar">
