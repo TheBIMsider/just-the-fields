@@ -122,6 +122,7 @@ const els = {
   - activeFileId: which file is currently selected
   - selectedRecordIndexByFileId: record dropdown selection per file (Records mode)
   - viewModeByFileId: per-file mode override (auto | dataset | records | table)
+  - tableUiByFileId: page, sort, filter and column choices per file (Table mode)
   - templates + activeTemplateId: uploaded templates and current selection (None | Auto | explicit)
   - UI toggles: theme, showPaths, collapse behavior, search behavior
 */
@@ -150,6 +151,11 @@ const state = {
   // Dataset mode UI state per file (Session 6)
   /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string, carryToRecords?: boolean }>} */
   datasetUiByFileId: {},
+
+  // Table mode UI state per file. `boxes` holds only the column boxes the user
+  // changed, so the others keep their default.
+  /** @type {Record<number, { page: number, sort: { id: string, dir: 'asc'|'desc' }|null, filter: string, boxes: Map<string, boolean> }>} */
+  tableUiByFileId: {},
 
   // Templates (Session 10)
   /** @type {{ id: string, name: string, rawText: string, template: any, sourceFileName: string }[]} */
@@ -805,6 +811,7 @@ function clearAll() {
   state.selectedRecordIndexByFileId = {};
   state.viewModeByFileId = {};
   state.datasetUiByFileId = {};
+  state.tableUiByFileId = {};
 
   state.searchQuery = '';
   state.includeCollapsedInSearch = false;
@@ -1310,7 +1317,7 @@ function renderViewer() {
   // record search below do not apply to it
   if (tableMode) {
     els.recordSelect.disabled = true;
-    els.viewer.innerHTML = renderTableView(extractRecords(lf.json).records);
+    showTableView(lf.id, extractRecords(lf.json).records);
     return;
   }
 
@@ -4086,6 +4093,14 @@ function formatDateTime(value) {
 
 const TABLE_DEFAULT_COLUMNS = 12;
 const TABLE_CELL_MAX_CHARS = 120;
+const TABLE_PAGE_SIZE = 100;
+// The sort id of the "#" column. Data column ids are JSON arrays, so never "#".
+const TABLE_NUMBER_ID = '#';
+// Ignores case, and reads digits as numbers: "Item 2" before "Item 10"
+const TABLE_COLLATOR = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'accent',
+});
 
 function isPlainObject(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -4137,22 +4152,33 @@ function buildTableColumns(records) {
 }
 
 /**
- * The text of one cell. Only the record's own keys are read, so a column such
- * as "constructor" stays empty for a record that does not have it. A nested
- * object in a column that is split is shown by the split columns, not here.
+ * The value behind one cell. Only the record's own keys are read, so a column
+ * such as "constructor" stays empty for a record that does not have it.
+ *
+ * @param {any} record
+ * @param {string[]} parts
+ */
+function tableCellValue(record, parts) {
+  let value = record;
+  for (const part of parts) {
+    if (!value || !Object.prototype.hasOwnProperty.call(value, part)) return;
+    // A split column reads inside an object only, never an array or a string
+    if (value !== record && !isPlainObject(value)) return;
+    value = value[part];
+  }
+  return value;
+}
+
+/**
+ * The full text of one cell, shortened only when drawn. A nested object in a
+ * column that is split is shown by the split columns, not here.
  *
  * @param {any} record
  * @param {string[]} parts
  * @param {Set<string>} splitKeys
  */
 function tableCellText(record, parts, splitKeys) {
-  let value = record;
-  for (const part of parts) {
-    if (!value || !Object.prototype.hasOwnProperty.call(value, part)) return '';
-    // A split column reads inside an object only, never an array or a string
-    if (value !== record && !isPlainObject(value)) return '';
-    value = value[part];
-  }
+  const value = tableCellValue(record, parts);
 
   if (value == null) return '';
   if (Array.isArray(value)) {
@@ -4163,48 +4189,325 @@ function tableCellText(record, parts, splitKeys) {
     const count = Object.keys(value).length;
     return count === 1 ? '1 key' : `${count} keys`;
   }
-  return safeOneLine(value, TABLE_CELL_MAX_CHARS);
+  return safeOneLine(value, Infinity);
 }
 
 /**
- * One row per record, numbered as Records mode counts them.
- * @param {any[]} records
+ * What one cell sorts by: null when empty, a number for numbers and for the
+ * count of an array or object, otherwise the text.
+ *
+ * @returns {number|string|null}
  */
-function renderTableView(records) {
-  if (!records.length) {
-    return `<div class="empty-state">No records to show</div>`;
+function tableSortValue(record, parts, splitKeys) {
+  const text = tableCellText(record, parts, splitKeys);
+  if (!text) return null;
+
+  const value = tableCellValue(record, parts);
+  if (typeof value === 'number') return value;
+  if (Array.isArray(value)) return value.length;
+  if (typeof value === 'object') return Object.keys(value).length;
+  return text;
+}
+
+/** Empty cells go last in both directions; numbers come before text. */
+function compareTableValues(a, b, dir) {
+  if (a === null || b === null) return (a === null) - (b === null);
+
+  const aNumber = typeof a === 'number';
+  const bNumber = typeof b === 'number';
+  let result;
+  if (aNumber && bNumber) result = a - b;
+  else if (aNumber || bNumber) result = aNumber ? -1 : 1;
+  else result = TABLE_COLLATOR.compare(a, b);
+
+  return dir === 'desc' ? -result : result;
+}
+
+function getTableUi(fileId) {
+  if (!state.tableUiByFileId[fileId]) {
+    state.tableUiByFileId[fileId] = {
+      page: 0,
+      sort: null,
+      filter: '',
+      boxes: new Map(),
+    };
+  }
+  return state.tableUiByFileId[fileId];
+}
+
+function isColumnShown(column, ui) {
+  return ui.boxes.get(column.id) ?? !column.hidden;
+}
+
+/**
+ * The rows to show, as positions in `records`: filtered, then sorted. Only this
+ * list is reordered, never the records.
+ */
+function tableRowOrder(records, shown, splitKeys, ui) {
+  let order = records.map((_, i) => i);
+
+  const needle = ui.filter.toLowerCase();
+  if (needle) {
+    order = order.filter((i) =>
+      shown.some((c) =>
+        tableCellText(records[i], c.parts, splitKeys)
+          .toLowerCase()
+          .includes(needle),
+      ),
+    );
   }
 
-  const allColumns = buildTableColumns(records);
-  const splitKeys = new Set(
-    allColumns.filter((c) => c.parts.length > 1).map((c) => c.parts[0]),
-  );
-  const columns = allColumns.filter((c) => !c.hidden);
+  if (!ui.sort) return order;
+  const { id, dir } = ui.sort;
 
-  const head = columns
-    .map((c) => `<th scope="col">${escapeHtml(c.label)}</th>`)
-    .join('');
+  if (id === TABLE_NUMBER_ID) return dir === 'desc' ? order.reverse() : order;
 
-  const body = records
-    .map((record, i) => {
-      const cells = columns
+  // A sort on a column that is not shown is ignored
+  const column = shown.find((c) => c.id === id);
+  if (!column) return order;
+
+  return order
+    .map((i) => [i, tableSortValue(records[i], column.parts, splitKeys)])
+    .sort((a, b) => compareTableValues(a[1], b[1], dir))
+    .map(([i]) => i);
+}
+
+function renderTableHeader(id, label, ui, extraClass = '') {
+  const dir = ui.sort?.id === id ? ui.sort.dir : null;
+  const sorted = dir
+    ? ` aria-sort="${dir === 'asc' ? 'ascending' : 'descending'}"`
+    : '';
+  const arrow = dir ? (dir === 'asc' ? '▲' : '▼') : '';
+
+  return `<th scope="col" class="${extraClass}"${sorted}>
+    <button type="button" class="table-sort" data-sort="${escapeHtml(id)}">
+      ${escapeHtml(label)}
+      <span class="table-arrow" aria-hidden="true">${arrow}</span>
+    </button>
+  </th>`;
+}
+
+/** The table itself: the headers and one page of rows. */
+function renderTable(records, shown, splitKeys, pageRows, ui) {
+  const head =
+    renderTableHeader(TABLE_NUMBER_ID, '#', ui, 'table-num') +
+    shown.map((c) => renderTableHeader(c.id, c.label, ui)).join('');
+
+  const body = pageRows
+    .map((i) => {
+      const cells = shown
         .map((c) => {
-          const text = tableCellText(record, c.parts, splitKeys);
+          const text = safeOneLine(
+            tableCellText(records[i], c.parts, splitKeys),
+            TABLE_CELL_MAX_CHARS,
+          );
           return `<td>${escapeHtml(text)}</td>`;
         })
         .join('');
-      return `<tr><td class="table-num">${i + 1}</td>${cells}</tr>`;
+      return `<tr tabindex="0" data-row="${i}"><td class="table-num">${i + 1}</td>${cells}</tr>`;
     })
     .join('');
 
+  const none = pageRows.length
+    ? ''
+    : `<p class="table-no-match">No rows match</p>`;
+
   return `
-    <div class="table-scroll" tabindex="0" role="region" aria-label="Table of records">
-      <table class="record-table">
-        <thead><tr><th scope="col" class="table-num">#</th>${head}</tr></thead>
-        <tbody>${body}</tbody>
-      </table>
+    <table class="record-table">
+      <thead><tr>${head}</tr></thead>
+      <tbody>${body}</tbody>
+    </table>
+    ${none}
+  `;
+}
+
+/** Show a record picked from the table in Records mode. */
+function openTableRecord(fileId, index) {
+  state.viewModeByFileId[fileId] = 'records';
+  state.selectedRecordIndexByFileId[fileId] = index;
+
+  // The picked record wins over a dataset jump not yet carried over
+  const dsEntry = state.datasetUiByFileId[fileId];
+  if (dsEntry) dsEntry.carryToRecords = false;
+
+  renderViewer();
+
+  if (els.recordSelect.disabled) els.modeSelect.focus();
+  else els.recordSelect.focus();
+}
+
+/**
+ * One row per record, numbered as Records mode counts them. The tools are drawn
+ * once, so the filter box keeps the cursor; only the table is redrawn.
+ *
+ * @param {number} fileId
+ * @param {any[]} records
+ */
+function showTableView(fileId, records) {
+  if (!records.length) {
+    els.viewer.innerHTML = `<div class="empty-state">No records to show</div>`;
+    return;
+  }
+
+  const ui = getTableUi(fileId);
+  const columns = buildTableColumns(records).map((c) => ({
+    ...c,
+    id: JSON.stringify(c.parts),
+  }));
+  const splitKeys = new Set(
+    columns.filter((c) => c.parts.length > 1).map((c) => c.parts[0]),
+  );
+
+  const boxes = columns
+    .map(
+      (c, i) => `<label class="table-column">
+        <input type="checkbox" data-column="${i}"${isColumnShown(c, ui) ? ' checked' : ''} />
+        <span>${escapeHtml(c.label)}</span>
+      </label>`,
+    )
+    .join('');
+
+  els.viewer.innerHTML = `
+    <div class="table-view">
+      <div class="table-tools">
+        <input type="search" class="table-filter" placeholder="Filter rows..."
+          aria-label="Filter table rows" autocomplete="off" />
+        <button type="button" class="mini-btn table-columns-btn"
+          aria-expanded="false" aria-controls="tableColumns">Columns</button>
+        <span class="table-count" aria-live="polite"></span>
+        <span class="table-pager">
+          <button type="button" class="mini-btn" data-page="-1">Previous</button>
+          <button type="button" class="mini-btn" data-page="1">Next</button>
+        </span>
+      </div>
+      <div id="tableColumns" class="table-columns" role="group" aria-label="Columns" hidden>${boxes}</div>
+      <div class="table-scroll" tabindex="0" role="region" aria-label="Table of records"></div>
     </div>
   `;
+
+  const view = els.viewer.querySelector('.table-view');
+  const filterInput = view.querySelector('.table-filter');
+  const columnsButton = view.querySelector('.table-columns-btn');
+  const columnList = view.querySelector('.table-columns');
+  const count = view.querySelector('.table-count');
+  const pager = view.querySelector('.table-pager');
+  const [previous, next] = pager.querySelectorAll('button');
+  const box = view.querySelector('.table-scroll');
+
+  const draw = ({ toTop = false } = {}) => {
+    const shown = columns.filter((c) => isColumnShown(c, ui));
+    const order = tableRowOrder(records, shown, splitKeys, ui);
+
+    const pages = Math.max(1, Math.ceil(order.length / TABLE_PAGE_SIZE));
+    ui.page = clamp(ui.page, 0, pages - 1);
+    const first = ui.page * TABLE_PAGE_SIZE;
+    const pageRows = order.slice(first, first + TABLE_PAGE_SIZE);
+
+    const { scrollLeft, scrollTop } = box;
+    const focusedSort = box.contains(document.activeElement)
+      ? document.activeElement.dataset.sort
+      : undefined;
+
+    box.innerHTML = renderTable(records, shown, splitKeys, pageRows, ui);
+    box.scrollLeft = scrollLeft;
+    box.scrollTop = toTop ? 0 : scrollTop;
+
+    if (focusedSort !== undefined) {
+      Array.from(box.querySelectorAll('.table-sort'))
+        .find((b) => b.dataset.sort === focusedSort)
+        ?.focus({ preventScroll: true });
+    }
+
+    const range = pageRows.length
+      ? `Rows ${first + 1}–${first + pageRows.length} of ${order.length}`
+      : 'Rows 0 of 0';
+    count.textContent = ui.filter
+      ? `${range} matches (${records.length} total)`
+      : range;
+
+    const focused = document.activeElement;
+    pager.hidden = pages === 1;
+    previous.disabled = ui.page === 0;
+    next.disabled = ui.page === pages - 1;
+    // Keep the keyboard on the pager when the button just used is now off
+    if (focused === next && next.disabled) previous.focus();
+    if (focused === previous && previous.disabled) next.focus();
+  };
+
+  pager.addEventListener('click', (e) => {
+    const button = e.target.closest('button[data-page]');
+    if (!button) return;
+    ui.page += Number(button.dataset.page);
+    draw({ toTop: true });
+  });
+
+  // The filter is set at once, so a redraw in the meantime uses the current one
+  const drawDebounced = makeDebouncedInputHandler(
+    () => draw({ toTop: true }),
+    200,
+  );
+  filterInput.value = ui.filter;
+  filterInput.addEventListener('input', () => {
+    ui.filter = filterInput.value.trim();
+    ui.page = 0;
+    drawDebounced();
+  });
+
+  const openColumns = (open) => {
+    columnList.hidden = !open;
+    columnsButton.setAttribute('aria-expanded', String(open));
+  };
+  columnsButton.addEventListener('click', (e) => {
+    openColumns(columnList.hidden);
+    // Opened from the keyboard (no mouse click count): go straight to the list,
+    // which would otherwise come after Previous and Next in the Tab order
+    if (!columnList.hidden && e.detail === 0) {
+      columnList.querySelector('input').focus();
+    }
+  });
+  view.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape' || columnList.hidden) return;
+    e.preventDefault();
+    openColumns(false);
+    columnsButton.focus();
+  });
+
+  columnList.addEventListener('change', (e) => {
+    const column = columns[Number(e.target.dataset.column)];
+    if (!column) return;
+    ui.boxes.set(column.id, e.target.checked);
+    // Hiding the sorted column returns to file order
+    if (!e.target.checked && ui.sort?.id === column.id) ui.sort = null;
+    draw();
+  });
+
+  box.addEventListener('click', (e) => {
+    const sortButton = e.target.closest('.table-sort');
+    if (sortButton) {
+      const id = sortButton.dataset.sort;
+      if (ui.sort?.id !== id) ui.sort = { id, dir: 'asc' };
+      else if (ui.sort.dir === 'asc') ui.sort = { id, dir: 'desc' };
+      else ui.sort = null;
+      ui.page = 0;
+      draw({ toTop: true });
+      return;
+    }
+
+    const row = e.target.closest('tr[data-row]');
+    if (!row) return;
+    // Selecting text in a cell is not a request to open the record
+    const selection = window.getSelection();
+    if (!selection.isCollapsed && row.contains(selection.anchorNode)) return;
+    openTableRecord(fileId, Number(row.dataset.row));
+  });
+
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || !e.target.matches('tr[data-row]')) return;
+    e.preventDefault();
+    openTableRecord(fileId, Number(e.target.dataset.row));
+  });
+
+  draw();
 }
 
 // ===============================
