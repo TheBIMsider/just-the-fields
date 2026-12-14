@@ -11,7 +11,6 @@
   --muted: #4a5b73;
   --border: rgba(11, 18, 32, 0.14);
   --accent: #0077ff;
-  --accent-2: #0a7a2f;
   --danger: #c53030;
 
   --radius: 12px;
@@ -70,7 +69,6 @@ html[data-theme='dark'] {
   --muted: #9fb0c3;
   --border: rgba(255, 255, 255, 0.12);
   --accent: #5cc8ff;
-  --accent-2: #7ee787;
   --danger: #ff6b6b;
 
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -343,16 +341,6 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   }
 }
 
-/* Panel header action buttons (Templates, Files, etc.)
-   Single source of truth to avoid duplicate definitions */
-.panel-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
-  flex-wrap: wrap; /* prevents control squishing on narrow widths */
-}
-
 .panel-header h2 {
   font-size: 14px;
   margin: 0;
@@ -385,6 +373,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   line-height: 1.2;
   font-family: inherit;
   box-sizing: border-box;
+  text-decoration: none; /* a .btn may be a link */
 }
 
 /* Standard button */
@@ -392,31 +381,6 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   padding: 8px 10px;
   border-radius: 10px;
   font-size: 13px;
-}
-
-/* Keep header controls compact so "Files" does not get bullied */
-.panel-actions .btn {
-  padding: 7px 10px;
-  font-size: 12px;
-  border-radius: 10px;
-}
-
-.panel-actions .template-picker select {
-  padding: 7px 10px;
-  font-size: 12px;
-  max-width: 200px; /* prevents the dropdown from hogging the row */
-}
-
-/* On narrower screens, let the template label disappear */
-@media (max-width: 520px) {
-  .panel-actions .template-label {
-    display: none;
-  }
-}
-
-/* Toolbar button spacing consistency */
-.viewer-toolbar .btn {
-  padding: 7px 10px; /* match select height a bit better */
 }
 
 /* Some browsers add inner padding that can make text look off-center */
@@ -819,11 +783,6 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   user-select: none;
 }
 
-.template-label {
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .template-picker select {
   border-radius: 10px;
   border: 1px solid var(--control-border);
@@ -1131,23 +1090,20 @@ mark.jtf-mark {
 /* Search feedback
     - is-dim: non-matching rows fade but stay visible
     - is-hit: matching rows get a subtle highlight
-    Works for both Issue (.kv) and other rows (.field).
+    Applies to .kv rows.
 */
-.kv.is-dim,
-.field.is-dim {
+.kv.is-dim {
   opacity: 0.35;
   filter: saturate(0.7);
 }
 
-.kv.is-hit,
-.field.is-hit {
+.kv.is-hit {
   border-radius: 10px;
   background: rgba(92, 200, 255, 0.09);
   box-shadow: 0 0 0 1px rgba(92, 200, 255, 0.22) inset;
 }
 
-.kv.is-hit .k,
-.field.is-hit .field-label {
+.kv.is-hit .k {
   color: var(--text);
 }
 
@@ -1344,13 +1300,6 @@ mark.jtf-mark {
   color: var(--muted);
 }
 
-/* Non-Prism usage (if any) */
-.raw-json:not([class*='language-']) {
-  padding: 12px;
-  border: 1px solid var(--border);
-  background: rgba(0, 0, 0, 0.04);
-}
-
 /* Prism usage */
 .raw-json[class*='language-'] {
   margin: 0;
@@ -1451,13 +1400,6 @@ mark.jtf-mark {
   justify-content: space-between;
   gap: 10px;
   margin: 8px 0 10px;
-}
-
-.array-actions {
-  display: inline-flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  justify-content: flex-end;
 }
 
 .array-note {
