@@ -1349,6 +1349,8 @@ function renderViewer() {
   // A redraw replaces every body that was waiting to be built
   lazyBuilders.clear();
   els.searchStatus.textContent = '';
+  // Before the no-file return: clearing files also leaves Raw JSON view
+  syncTemplateControlsEnabled();
 
   const lf = getActiveFile();
 
@@ -1427,8 +1429,9 @@ function renderViewer() {
     els.viewerMeta.textContent = `Mode: ${mode}${autoText}${templateText} • Type: ${lf.recordType}${countText}${fromText}`;
   }
 
-  // Raw JSON has no field paths to show
+  // Raw JSON has no field paths to show, and no mode or template changes it
   els.pathToggle.disabled = state.showRaw;
+  if (els.modeSelect) els.modeSelect.disabled = state.showRaw;
 
   // If raw toggle is on, always show raw (even if parse failed).
   if (state.showRaw) {
@@ -5266,7 +5269,6 @@ function renderTemplateSelect() {
   if (!els.templateSelect) return;
 
   const hasAny = state.templates.length > 0;
-  els.templateSelect.disabled = !hasAny;
 
   const options = [
     `<option value="">None</option>`,
@@ -5288,7 +5290,15 @@ function renderTemplateSelect() {
 
   els.templateSelect.innerHTML = options;
   els.templateSelect.value = state.activeTemplateId || '';
-  els.clearBtn.disabled = !state.activeTemplateId;
+  syncTemplateControlsEnabled();
+}
+
+/** The Template dropdown and Clear have nothing to act on in Raw JSON view. */
+function syncTemplateControlsEnabled() {
+  if (!els.templateSelect) return;
+
+  els.templateSelect.disabled = state.showRaw || !state.templates.length;
+  els.clearBtn.disabled = state.showRaw || !state.activeTemplateId;
 }
 
 /* ------------------------------------------------------------
