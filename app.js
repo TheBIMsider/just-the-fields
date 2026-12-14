@@ -2992,12 +2992,14 @@ function renderCollapsibleCard(title, open, bodyParts) {
   return `
     <div class="card" data-collapsible="true" data-open="${isOpen}">
       <div class="card-header">
-        <button class="card-header-button" type="button" aria-expanded="${isOpen}">
-          <h3 class="card-title">${escapeHtml(title)}</h3>
-          <div class="card-actions">
-            <div class="chevron" data-chevron="true">${chevron}</div>
-          </div>
-        </button>
+        <h3 class="card-title">
+          <button class="card-header-button" type="button" aria-expanded="${isOpen}">
+            <span class="card-title-text">${escapeHtml(title)}</span>
+            <span class="card-actions">
+              <span class="chevron" data-chevron="true" aria-hidden="true">${chevron}</span>
+            </span>
+          </button>
+        </h3>
       </div>
       <div class="card-body" data-collapsible-body="true" ${bodyStyle} ${lazyAttr}>
         ${deferred ? '' : buildBody()}
@@ -3415,7 +3417,7 @@ function renderValue(value, opts) {
     // This matters because .kv .v uses white-space: pre-wrap, which will preserve those.
     const parts = [
       `<div data-value-collapsible="true" data-open="false" class="value-array${emptyClass}">`,
-      `<button class="mini-btn" type="button" data-toggle-value="true">`,
+      `<button class="mini-btn" type="button" data-toggle-value="true" aria-expanded="false">`,
       isEmpty ? `Expand array (0)` : `Expand array (${value.length})`,
       `</button>`,
     ];
@@ -3454,7 +3456,7 @@ function renderValue(value, opts) {
     // Same strategy as arrays: no newline/indent whitespace nodes.
     return [
       `<div data-value-collapsible="true" data-open="false" class="value-object">`,
-      `<button class="mini-btn" type="button" data-toggle-value="true">Expand object (${keys.length} keys)</button>`,
+      `<button class="mini-btn" type="button" data-toggle-value="true" aria-expanded="false">Expand object (${keys.length} keys)</button>`,
       `<span class="object-preview">Preview: ${escapeHtml(preview)}</span>`,
       `<div data-value-body="true" style="display:none; margin-top:10px;" ${lazyAttr}>`,
       `</div>`,
@@ -3721,10 +3723,12 @@ function renderArrayItem(parentArr, item, idx, arrayPath = '$') {
   return [
     `<div class="card array-item-card" data-collapsible="true" data-open="false">`,
     `<div class="card-header">`,
+    `<h3 class="card-title">`,
     `<button class="card-header-button" type="button" aria-expanded="false">`,
-    `<h3 class="card-title">${escapeHtml(summary)}</h3>`,
-    `<div class="card-actions"><div class="chevron" data-chevron="true">&gt;</div></div>`,
+    `<span class="card-title-text">${escapeHtml(summary)}</span>`,
+    `<span class="card-actions"><span class="chevron" data-chevron="true" aria-hidden="true">&gt;</span></span>`,
     `</button>`,
+    `</h3>`,
     `</div>`,
     `<div class="card-body" data-collapsible-body="true" style="display:none;" ${lazyAttr}>`,
     `</div>`,
@@ -3945,6 +3949,7 @@ function wireViewerInteractions(root = els.viewer) {
         if (next) buildLazy(body);
         body.style.display = next ? '' : 'none';
         btn.textContent = next ? collapseLabel : expandLabel;
+        btn.setAttribute('aria-expanded', String(next));
 
         // If we just opened it, highlight any JSON inside
         if (next) highlightJsonIn(wrap);
@@ -4216,7 +4221,7 @@ function markSectionsWithHits() {
     .querySelectorAll('.card[data-collapsible="true"]')
     .forEach((card) => {
       const body = card.querySelector('[data-collapsible-body="true"]');
-      const headerTitle = card.querySelector('.card-title');
+      const headerTitle = card.querySelector('.card-title-text');
       if (!body || !headerTitle) return;
 
       const hits = body.querySelectorAll('.kv.is-hit');
@@ -4730,7 +4735,8 @@ function renderTable(records, shown, pageRows, ui) {
   const body = pageRows
     .map((i) => {
       const cells = shown.map((c) => `<td>${c.html(records[i])}</td>`).join('');
-      return `<tr tabindex="0" data-row="${i}"><td class="table-num">${i + 1}</td>${cells}</tr>`;
+      const open = `<button type="button" class="table-open" aria-label="Open record ${i + 1}">${i + 1}</button>`;
+      return `<tr data-row="${i}"><td class="table-num">${open}</td>${cells}</tr>`;
     })
     .join('');
 
@@ -4820,8 +4826,9 @@ function showTableView(fileId, records) {
   const [previous, next] = pager.querySelectorAll('button');
   const box = view.querySelector('.table-scroll');
 
+  let shown = [];
   const draw = ({ toTop = false } = {}) => {
-    const shown = columns.filter((c) => isColumnShown(c, ui));
+    shown = columns.filter((c) => isColumnShown(c, ui));
     const order = tableRowOrder(records, shown, ui);
 
     const pages = Math.max(1, Math.ceil(order.length / TABLE_PAGE_SIZE));
@@ -4930,10 +4937,18 @@ function showTableView(fileId, records) {
     openTableRecord(fileId, Number(row.dataset.row));
   });
 
-  box.addEventListener('keydown', (e) => {
-    if (e.key !== 'Enter' || !e.target.matches('tr[data-row]')) return;
-    e.preventDefault();
-    openTableRecord(fileId, Number(e.target.dataset.row));
+  // A cut-off cell shows its full value on hover. Checked at that moment, as
+  // column widths change with the window
+  box.addEventListener('mouseover', (e) => {
+    const cell = e.target.closest('tr[data-row] > td');
+    if (!cell) return;
+    // The first cell is the row number, not a column
+    const column = shown[cell.cellIndex - 1];
+    if (!column) return;
+    cell.title =
+      cell.scrollWidth > cell.clientWidth
+        ? column.text(records[Number(cell.parentElement.dataset.row)])
+        : '';
   });
 
   draw();
