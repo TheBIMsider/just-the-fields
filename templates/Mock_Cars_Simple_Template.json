@@ -32,7 +32,7 @@
       "fields": [
         { "path": "first_name", "label": "First Name", "format": "text" },
         { "path": "last_name", "label": "Last Name", "format": "text" },
-        { "path": "email", "label": "Email", "format": "email" }
+        { "path": "email", "label": "Email" }
       ]
     },
 

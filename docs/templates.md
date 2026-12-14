@@ -132,6 +132,7 @@ Badges support style hints that help visually group similar values.
 | `location` | place or grouping      |
 | `money`    | numeric values         |
 | `status`   | workflow or priority   |
+| `neutral`  | anything else          |
 
 Example:
 
@@ -257,8 +258,8 @@ If the template dropdown is set to **Auto (best match)**, JTF picks the best mat
 Important notes:
 
 - Templates apply in **Records** and **Table** mode (Dataset mode never uses templates).
-- JTF match rules check **top-level keys and values only**.
-  Nested paths (for example `listItem.type.name`) are not supported for matching.
+- `requiredKeys` checks **top-level keys only**.
+  Nested paths (for example `listItem.type.name`) are not supported there.
 - If nothing matches, JTF falls back to its built-in views.
 
 Match rules are intentionally simple.
@@ -268,6 +269,22 @@ Match is **not** a query language.
 Match does **not** transform data.
 
 Keep match rules small and predictable.
+
+### The two match rules
+
+| Rule | The record matches when |
+| --- | --- |
+| `requiredKeys` | every listed top-level key exists |
+| `typeField` and `typeValue` | the value at `typeField` equals `typeValue`. `typeField` is a path, so `listItem.type.name` works here |
+
+If you use both, both must pass. A template with no `match` block applies to any record.
+
+```json
+"match": {
+  "typeField": "type",
+  "typeValue": "issue"
+}
+```
 
 ---
 
@@ -326,13 +343,13 @@ Use additional top-level keys (such as `rfiId`, `issueId`, `submittalId`) when y
 
 ### Common mistakes
 
-- Using nested paths in match rules (for example `listItem.type.name`)
+- Using nested paths in `requiredKeys` (for example `listItem.type.name`)
 - Reusing a Plain template for a Combined export
 - Over-specifying match rules when a single unique key is enough
 
 When in doubt:
 
-- Match on **one or two unique top-level keys**
+- Match on **one or two unique top-level keys**, or one `typeField`
 - Let layout paths handle the rest
 
 ## 9) Record labels (the Record dropdown)

@@ -84,7 +84,6 @@ const els = {
   viewerTitle: document.getElementById('viewerTitle'),
   viewerMeta: document.getElementById('viewerMeta'),
   modeSelect: document.getElementById('modeSelect'),
-  downloadTemplateBtn: document.getElementById('downloadTemplateBtn'),
   recordSelect: document.getElementById('recordSelect'),
   recordPicker: document.getElementById('recordPicker'),
   pathLabel: document.getElementById('pathLabel'),
@@ -101,7 +100,7 @@ const els = {
   datasetGoBtn: document.getElementById('datasetGoBtn'),
   datasetResetBtn: document.getElementById('datasetResetBtn'),
 
-  // Templates (Session 10)
+  // Templates
   templateInput: document.getElementById('templateInput'),
   uploadTemplateBtn: document.getElementById('uploadTemplateBtn'),
   templateErrors: document.getElementById('templateErrors'),
@@ -155,16 +154,16 @@ const state = {
   // Theme choice: 'light', 'dark' or 'system'
   theme: 'system',
 
-  // Dataset mode UI state per file (Session 6)
+  // Dataset mode UI state per file
   /** @type {Record<number, { filter: string, jumpIndex: number|null, lastJumpInput: string, carryToRecords?: boolean }>} */
   datasetUiByFileId: {},
 
   // Table mode UI state per file. `boxes` holds only the column boxes the user
   // changed, so the others keep their default.
-  /** @type {Record<number, { page: number, sort: { id: string, dir: 'asc'|'desc' }|null, filter: string, boxes: Map<string, boolean> }>} */
+  /** @type {Record<number, { page: number, sort: { id: string, dir: 'asc'|'desc' }|null, filter: string, boxes: Map<string, boolean>, source: string }>} */
   tableUiByFileId: {},
 
-  // Templates (Session 10)
+  // Templates
   /** @type {{ id: string, name: string, rawText: string, template: any, sourceFileName: string }[]} */
   templates: [],
   /** @type {string|null} */
@@ -455,7 +454,7 @@ function init() {
     els.uploadTemplateBtn.focus();
   });
 
-  // Templates (Session 10)
+  // Templates
   if (els.uploadTemplateBtn && els.templateInput) {
     els.uploadTemplateBtn.addEventListener('click', () => {
       els.templateInput.click();
@@ -484,13 +483,6 @@ function init() {
 
       renderTemplateSelect();
       renderViewer();
-    });
-  }
-
-  // Download starter template (Session 10)
-  if (els.downloadTemplateBtn) {
-    els.downloadTemplateBtn.addEventListener('click', () => {
-      downloadDefaultStarterTemplate();
     });
   }
 
@@ -1336,12 +1328,10 @@ function renderViewer() {
   }
 
   let records = [];
-  let sourcePath = null;
 
   if (parsedOk) {
     const extracted = extractRecords(lf.json);
     records = extracted.records || [];
-    sourcePath = extracted.sourcePath;
 
     if (datasetMode) {
       // Dataset mode: record picker is not used
@@ -1351,7 +1341,6 @@ function renderViewer() {
 
       // Treat the dataset as a single "record" for internal flow
       records = [lf.json];
-      sourcePath = '$';
     } else {
       // A row jumped to in Dataset mode becomes the selected record. This
       // happens once, so that later picks in the dropdown are kept.
@@ -1436,7 +1425,6 @@ function renderViewer() {
     recordOptionsSource = null;
   }
 
-  // v1 scaffold: this will become templated view.
   if (lf.error) {
     els.viewer.innerHTML = `
       <div class="card">
@@ -1458,11 +1446,6 @@ function renderViewer() {
     `;
     return;
   }
-
-  const idx = state.selectedRecordIndexByFileId[lf.id] ?? 0;
-  const record = records.length
-    ? records[clamp(idx, 0, records.length - 1)]
-    : lf.json;
 
   if (datasetMode && Array.isArray(lf.json)) {
     // Ensure state exists
@@ -1487,13 +1470,13 @@ function renderViewer() {
 
     els.viewer.innerHTML = renderDatasetView(lf.json, lf.id);
   } else {
-    // Recompute idx/record AFTER syncing
+    // Read the selection after it has been synced above
     const recordIndex = state.selectedRecordIndexByFileId[lf.id] ?? 0;
     const activeRecord = records.length
       ? records[clamp(recordIndex, 0, records.length - 1)]
       : lf.json;
 
-    // Templates apply ONLY in Records Mode, and only if the template matches this record
+    // Null when no template is selected or none matches this record
     const resolved = getTemplateForRecord(activeRecord, datasetMode);
     const tplForThisRecord = resolved ? resolved.templateObj : null;
 
@@ -1510,7 +1493,7 @@ function renderViewer() {
   // Syntax highlight any JSON blocks (expanded arrays/objects, etc.)
   highlightJsonIn(els.viewer);
 
-  // Apply search (Issue template first)
+  // Re-apply the record search to the new content
   applySearchToViewer();
 }
 
@@ -1529,8 +1512,7 @@ function detectRecordType(json) {
   // No records found (or record is not an object we can inspect)
   if (!records || records.length === 0) return 'Generic';
 
-  // If mixed types, we will call it Generic for v1.
-  // (Later we can display per-item templates.)
+  // Mixed types are labeled Generic
   const types = new Set(records.map((r) => detectRecordTypeFromObject(r)));
   if (types.size === 1)
     return /** @type {RecordType} */ (types.values().next().value);
@@ -1601,7 +1583,7 @@ function extractRecords(json) {
 }
 
 // ===============================
-// Session 6 – Dataset helpers
+// Dataset helpers
 // ===============================
 
 function isLargeFlatArrayDataset(json) {
@@ -1869,7 +1851,6 @@ function detectRecordTypeFromObject(obj) {
   }
 
   // 2) Shape sniffing (heuristics)
-  // Your Issue example has many of these: Title, Number, Status, Priority, AssignedTo, Viewpoints, History
   const has = (k) => Object.prototype.hasOwnProperty.call(obj, k);
 
   // Issue signals
@@ -2199,7 +2180,7 @@ function buildTemplateRecordLabel(tpl, record, index) {
 
 /**
  * ===============================
- * Session 11 – Templates (Apply + Render)
+ * Templates (Apply + Render)
  * Records and Table mode (Dataset Mode must not use templates).
  * ===============================
  */
@@ -2415,6 +2396,8 @@ function decodeEntities(value) {
  * - link (URL-ish string)
  * - date (ISO-like string -> local time)
  * - json (shows value with collapsible rendering)
+ * - chips (array of values as badges)
+ * - kvlist (array of objects as key/value rows)
  *
  * @param {any} record
  * @param {{ path: string, label: string, format?: string }} field
@@ -2462,7 +2445,7 @@ function renderTemplateField(record, field) {
     return renderKVHtml('Changes', html, { path: `$.$TEMPLATE.${path}` });
   }
 
-  // NEW: Template-driven array rendering (array cards) when a field defines sub-fields.
+  // Template-driven array rendering (array cards) when a field defines sub-fields.
   // This is how arrays such as comments or attachments render as readable cards.
   const cardItems =
     Array.isArray(field.fields) && field.fields.length ? asArray(value) : [];
@@ -2476,7 +2459,7 @@ function renderTemplateField(record, field) {
 
     const cardsHtml = items
       .map((item, i) => {
-        // Title comes from buildItemSummary(), which you already updated for workflow actions.
+        // Title comes from buildItemSummary(), which also handles workflow actions
         const title = buildItemSummary(item, i);
 
         const buildBodyParts = () =>
@@ -3669,7 +3652,7 @@ function buildItemSummary(obj, idx) {
 
   // Workflow actions: show a human title and date, not the internal Id
   if (wfDate && wfTitle) {
-    bits.shift(); // optional: remove [idx] for workflow actions only
+    bits.shift(); // Workflow actions show no [idx]
 
     const t = String(wfTitle).trim();
     if (t) bits.push(t.length > 60 ? `${t.slice(0, 60)}…` : t);
@@ -3814,7 +3797,7 @@ function wireViewerInteractions(root = els.viewer) {
 
 /**
  * Apply search styling to the currently rendered viewer.
- * Session 2: Works for any template that renders .kv rows (Issue + Generic today).
+ * Works for any template that renders .kv rows (Issue + Generic today).
  * - Matches label OR value text (case-insensitive)
  * - Highlights hits, dims non-hits
  * - "Include collapsed" on: builds everything, then searches all of it
@@ -3914,7 +3897,7 @@ function isElementVisible(el) {
 /** Clear any prior search styling in the viewer. */
 function clearSearchMarks() {
   els.viewer
-    .querySelectorAll('.kv.is-hit, .kv.is-dim, .field.is-hit, .field.is-dim')
+    .querySelectorAll('.kv.is-hit, .kv.is-dim')
     .forEach((el) => el.classList.remove('is-hit', 'is-dim'));
 }
 
@@ -4763,7 +4746,7 @@ function showTableView(fileId, records) {
 }
 
 // ===============================
-// Session 10 – Templates (Step 2)
+// Templates
 // Upload + parse + validate
 // ===============================
 
@@ -4878,7 +4861,7 @@ function validateTableBlock(table) {
 }
 
 /**
- * Minimal template validation for Step 2.
+ * Minimal template validation.
  * We are NOT supporting logic, loops, conditions, mutation, or anything fancy.
  * If invalid: return { ok:false, error:"..." }
  * @param {any} t
@@ -5184,8 +5167,8 @@ function getTemplateForRecord(record, datasetMode) {
   const tplObj = explicit.template;
   if (!templateMatchesRecord(tplObj, record)) return null;
 
-  // Even for explicit selection, we keep your existing behavior:
-  // if it matches but has 0 hits, the renderer will show the friendly hint + fallback.
+  // An explicit choice that matches but has 0 hits is still returned: the
+  // renderer shows a hint and the fallback view
   return { entry: explicit, templateObj: tplObj };
 }
 
@@ -5228,116 +5211,6 @@ function templateMatchesRecord(tpl, record) {
   }
 
   return true;
-}
-
-/**
- * Intent:
- * - Plain JSON
- * - Declarative layout only
- * - Safe if fields are missing (renderer treats missing as empty)
- *
- * Note: Templates are supported now.
- * This object is the downloadable “starter” template to help users author their own.
- */
-const DEFAULT_STARTER_TEMPLATE = {
-  templateVersion: 1,
-  templateName: 'Starter Template (Edit Me)',
-  description:
-    'Copy this file, edit paths/labels, then upload it back to JTF in a later step.',
-
-  // Optional matching hints (for later). Leave broad by default.
-  // Users can tighten this once they know their data shapes.
-  match: {
-    // Example: typeField/typeValue matching (leave null if you do not have a type field)
-    typeField: null,
-    typeValue: null,
-
-    // Example: require these keys to exist in the record for a match
-    requiredKeys: [],
-  },
-
-  // Optional record label override (for later).
-  // When enabled, JTF can build the dropdown label from these fields in order.
-  // JTF will fall back safely if a field is missing.
-  recordLabel: {
-    fields: [
-      // Examples (edit/remove as needed):
-      // { path: 'Number', prefix: '#', maxLen: 40 },
-      // { path: 'Title', maxLen: 80 },
-      // { path: 'Status.Name', prefix: '(', suffix: ')', maxLen: 22 },
-    ],
-    fallback: 'Record {n}',
-  },
-
-  // Optional columns for Table mode. Without this, the layout fields are used.
-  table: {
-    columns: [
-      { path: 'Title', label: 'Title' },
-      { path: 'Status.Name', label: 'Status', format: 'badge' },
-      { path: 'Priority.Name', label: 'Priority', format: 'badge' },
-      { path: 'DueDate', label: 'Due date', format: 'date' },
-    ],
-  },
-
-  // Layout is a simple list of sections, each with ordered fields.
-  // Each field uses a dot-path. No logic, no conditions.
-  layout: [
-    {
-      section: 'Header',
-      fields: [
-        { path: 'Title', label: 'Title', format: 'text' },
-        { path: 'Status.Name', label: 'Status', format: 'badge' },
-        { path: 'Number', label: 'Number', format: 'text' },
-      ],
-    },
-    {
-      section: 'Details',
-      fields: [
-        { path: 'Description', label: 'Description', format: 'multiline' },
-        { path: 'Priority.Name', label: 'Priority', format: 'badge' },
-        { path: 'DueDate', label: 'Due date', format: 'date' },
-        { path: 'ViewerUrl', label: 'Viewer URL', format: 'link' },
-      ],
-    },
-    {
-      section: 'Everything else',
-      fields: [
-        // This is a safety net idea for later: users can point to a big subtree.
-        // Example: { path: 'CustomAttributes', label: 'Custom attributes', format: 'json' }
-      ],
-    },
-  ],
-};
-
-/**
- * Download a JSON file from an object.
- * Uses a Blob + temporary <a> click.
- * Safe, offline-friendly, GitHub Pages friendly.
- * @param {string} filename
- * @param {any} data
- */
-function downloadJsonFile(filename, data) {
-  const jsonText = JSON.stringify(data, null, 2) + '\n';
-  const blob = new Blob([jsonText], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-
-  // Some browsers require the node to be in the DOM
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-
-  // Clean up
-  URL.revokeObjectURL(url);
-}
-
-/** Trigger download of the default starter template. */
-function downloadDefaultStarterTemplate() {
-  const filename = 'jtf-template-starter.json';
-  downloadJsonFile(filename, DEFAULT_STARTER_TEMPLATE);
 }
 
 init();

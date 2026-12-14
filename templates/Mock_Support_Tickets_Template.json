@@ -42,7 +42,7 @@
       "section": "Customer",
       "fields": [
         { "path": "customer.name", "label": "Company" },
-        { "path": "customer.contact", "label": "Contact Email", "format": "email" }
+        { "path": "customer.contact", "label": "Contact Email" }
       ]
     },
 
