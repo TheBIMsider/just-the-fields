@@ -89,6 +89,7 @@ const els = {
   pathLabel: document.getElementById('pathLabel'),
   searchInput: document.getElementById('searchInput'),
   recordSearchGroup: document.getElementById('recordSearchGroup'),
+  searchStatus: document.getElementById('searchStatus'),
   includeCollapsedToggle: document.getElementById('includeCollapsedToggle'),
   includeCollapsedLabel: document.getElementById('includeCollapsedLabel'),
   rawToggle: document.getElementById('rawToggle'),
@@ -124,6 +125,10 @@ const els = {
   globalSearchAction: document.getElementById('globalSearchAction'),
   globalSearchClearBtn: document.getElementById('globalSearchClearBtn'),
 };
+
+// The "no file loaded" message is written once, in index.html. It is kept here
+// so the viewer can show it again after the first render replaces it
+const NO_FILE_HTML = document.getElementById('viewer').innerHTML;
 
 /*
   App state map (high level)
@@ -330,7 +335,7 @@ function writeThemePreference(theme) {
   }
 }
 
-const RECORD_SEARCH_PLACEHOLDER = 'Records: search fields and values…';
+const RECORD_SEARCH_PLACEHOLDER = 'Search fields and values…';
 const DATASET_SEARCH_PLACEHOLDER =
   'Dataset: use the filter box above (templates do not apply)';
 
@@ -442,6 +447,7 @@ function init() {
     state.activeTemplateId = null;
     renderTemplateSelect();
     renderViewer();
+    refreshGlobalSearch();
     els.templateSelect.focus();
   });
 
@@ -493,6 +499,7 @@ function init() {
 
       renderTemplateSelect();
       renderViewer();
+      refreshGlobalSearch();
     });
   }
 
@@ -679,7 +686,7 @@ async function addFiles(files) {
     .map((f) => ({
       name: f.name,
       reason: f.name.toLowerCase().endsWith('.jsonc')
-        ? 'Not a .json file. Templates are loaded with the Upload button.'
+        ? 'Not a .json file. Templates are loaded with the Load templates button.'
         : 'Not a .json file.',
     }));
   showErrorList(els.fileErrors, els.fileErrorList, skipped);
@@ -707,9 +714,17 @@ async function addFiles(files) {
   renderViewer();
   renderTemplateSelect();
 
-  // If global search is open, keep it usable and refresh results for new files
+  // Keep global search usable and refresh its results for the new files
   syncGlobalSearchEnabled();
-  if (state.globalSearch.isOpen && (state.globalSearch.query || '').trim()) {
+  refreshGlobalSearch();
+}
+
+/**
+ * Search again and redraw the results. Needed when the files change, and when
+ * the templates do, because result labels come from the template.
+ */
+function refreshGlobalSearch() {
+  if ((state.globalSearch.query || '').trim()) {
     state.globalSearch.results = globalSearchAll(state.globalSearch.query);
   }
   renderGlobalSearch();
@@ -791,9 +806,9 @@ function setActiveFile(id) {
 }
 
 /**
- * Show the controls that belong to the current mode. Table mode has no record
- * to pick or search, and the dataset controls work only in Dataset mode, with
- * Raw JSON off.
+ * Show the controls that belong to the current mode. Dataset and Table mode have
+ * no record to pick or search, and the dataset controls work only in Dataset
+ * mode, with Raw JSON off.
  * @param {boolean} datasetMode
  * @param {boolean} [tableMode]
  */
@@ -803,7 +818,7 @@ function applyViewerMode(datasetMode, tableMode = false) {
   if (els.includeCollapsedLabel) {
     els.includeCollapsedLabel.hidden = noRecordSearch;
   }
-  if (els.recordPicker) els.recordPicker.hidden = tableMode;
+  if (els.recordPicker) els.recordPicker.hidden = noRecordSearch;
   if (els.pathLabel) els.pathLabel.hidden = tableMode;
   if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
   [
@@ -870,7 +885,7 @@ function clearAll() {
   els.searchInput.value = '';
   if (els.modeSelect) els.modeSelect.value = 'auto';
   // Dataset view relabels the record search
-  els.searchInput.placeholder = 'Search fields, paths, values...';
+  els.searchInput.placeholder = RECORD_SEARCH_PLACEHOLDER;
   applyViewerMode(false);
   if (els.datasetFilter) els.datasetFilter.value = '';
   if (els.datasetJump) els.datasetJump.value = '';
@@ -1119,15 +1134,53 @@ function onGlobalHitActivate(el) {
     if (dsEntry) dsEntry.carryToRecords = false;
   }
 
-  // Re-render viewer + file list
+  // The record search takes over the query. Dataset mode clears it again, as it
+  // has no record search.
+  const query = state.globalSearch.query || '';
+  state.searchQuery = query;
+  els.searchInput.value = query;
+
   renderFileList();
   renderViewer();
 
-  // Optional: apply viewer search highlight using the same query
-  // This helps the user see the match immediately.
-  state.searchQuery = state.globalSearch.query || '';
-  if (els.searchInput) els.searchInput.value = state.searchQuery;
-  renderViewer();
+  const rows = revealMatch(query);
+  if (kind !== 'dataset') return;
+
+  rows.forEach((row) => {
+    row.classList.add('is-hit');
+    highlightTextInElement(row.querySelector(':scope > .v'), query, false);
+  });
+}
+
+/**
+ * Open whatever is closed around the first value that holds the query, and
+ * scroll to it.
+ * @param {string} query
+ * @returns {Element[]} the rows whose value holds the query
+ */
+function revealMatch(query) {
+  const needle = query.toLowerCase();
+  if (!needle) return [];
+  buildAllLazy(els.viewer);
+
+  // Only rows holding a value of their own, not the rows around nested ones
+  const rows = Array.from(els.viewer.querySelectorAll('.kv')).filter((row) => {
+    const value = row.querySelector(':scope > .v');
+    if (!value || value.querySelector('.kv, [data-value-collapsible]')) {
+      return false;
+    }
+    return Array.from(value.childNodes)
+      .filter((node) => !node.classList?.contains('path-hint'))
+      .some((node) => node.textContent.toLowerCase().includes(needle));
+  });
+  if (!rows.length) return rows;
+
+  for (let el = rows[0]; el !== els.viewer; el = el.parentElement) {
+    if (el.dataset.open !== 'false') continue;
+    el.querySelector('.card-header-button, [data-toggle-value]')?.click();
+  }
+  rows[0].scrollIntoView({ block: 'center' });
+  return rows;
 }
 
 /**
@@ -1204,7 +1257,8 @@ function globalSearchAll(query) {
  */
 function safeBuildLabel(recordType, rec, idx) {
   try {
-    return buildRecordLabel(recordType, rec, idx, null);
+    const template = getTemplateForRecord(rec)?.templateObj ?? null;
+    return buildRecordLabel(recordType, rec, idx, template);
   } catch {
     return `Record ${idx + 1}`;
   }
@@ -1273,13 +1327,14 @@ let recordOptionsSource = null;
 function renderViewer() {
   // A redraw replaces every body that was waiting to be built
   lazyBuilders.clear();
+  els.searchStatus.textContent = '';
 
   const lf = getActiveFile();
 
   if (!lf) {
     els.viewerTitle.textContent = 'No file selected';
     els.viewerMeta.textContent = '';
-    els.viewer.innerHTML = `<div class="empty-state">Drop a JSON file on the left to start snooping. 🕵️</div>`;
+    els.viewer.innerHTML = NO_FILE_HTML;
     return;
   }
 
@@ -1291,18 +1346,6 @@ function renderViewer() {
     // Dataset mode reads a top-level array, so it cannot be chosen otherwise
     const datasetOption = els.modeSelect.querySelector('option[value="dataset"]');
     if (datasetOption) datasetOption.disabled = !Array.isArray(lf.json);
-  }
-
-  if (lf.error) {
-    els.viewerMeta.textContent =
-      'This file has errors. Raw view may still show what was read.';
-  } else {
-    const { records, sourcePath } = extractRecords(lf.json);
-    const countText =
-      records && records.length > 1 ? ` • Records: ${records.length}` : '';
-    const fromText =
-      sourcePath && sourcePath !== '$' ? ` • From: ${sourcePath}` : '';
-    els.viewerMeta.textContent = `Detected: ${lf.recordType}${countText}${fromText}`;
   }
 
   // Build record list and populate record selector if needed
@@ -1347,6 +1390,22 @@ function renderViewer() {
   const tableMode = !lf.error && userMode === 'table';
 
   applyViewerMode(datasetMode, tableMode);
+
+  if (lf.error) {
+    els.viewerMeta.textContent =
+      'This file has errors. Raw view may still show what was read.';
+  } else {
+    const mode = tableMode ? 'Table' : datasetMode ? 'Dataset' : 'Records';
+    const autoText = userMode === 'auto' ? ' (auto)' : '';
+    const templateText = datasetMode ? ' · templates not applied' : '';
+    const { records, sourcePath } = extractRecords(lf.json);
+    const countText =
+      records && records.length > 1 ? ` • Records: ${records.length}` : '';
+    const fromText =
+      sourcePath && sourcePath !== '$' ? ` • From: ${sourcePath}` : '';
+    els.viewerMeta.textContent = `Mode: ${mode}${autoText}${templateText} • Type: ${lf.recordType}${countText}${fromText}`;
+  }
+
   // Raw JSON has no field paths to show
   els.pathToggle.disabled = state.showRaw;
 
@@ -1387,8 +1446,6 @@ function renderViewer() {
     if (datasetMode) {
       // Dataset mode: record picker is not used
       els.recordSelect.disabled = true;
-      els.recordSelect.innerHTML = `<option value="0">Dataset</option>`;
-      recordOptionsSource = null;
 
       // Treat the dataset as a single "record" for internal flow
       records = [lf.json];
@@ -1531,11 +1588,11 @@ function renderViewer() {
     const resolved = getTemplateForRecord(activeRecord, datasetMode);
     const tplForThisRecord = resolved ? resolved.templateObj : null;
 
-    els.viewer.innerHTML = renderRecordView(
-      lf.recordType,
-      activeRecord,
-      tplForThisRecord,
-    );
+    const note = recordTemplateNote(activeRecord, resolved);
+
+    els.viewer.innerHTML =
+      (note ? `<p class="template-source">${escapeHtml(note)}</p>` : '') +
+      renderRecordView(lf.recordType, activeRecord, tplForThisRecord);
   }
 
   // Wire collapsible handlers inside the viewer
@@ -1842,7 +1899,7 @@ function renderDatasetView(arr, lfId) {
 
   const meta =
     matches.length > show.length
-      ? `Showing ${show.length} of ${matches.length} matching rows (dataset has ${arr.length})`
+      ? `Showing ${show.length} of ${matches.length} ${filter ? 'matching rows' : 'rows'} (dataset has ${arr.length})`
       : `Showing ${show.length} rows (dataset has ${arr.length})`;
 
   const note =
@@ -1859,12 +1916,18 @@ function renderDatasetView(arr, lfId) {
 
   const summaryCard = renderDatasetSummaryCard(arr);
 
+  const none =
+    filter && !matches.length
+      ? `<p class="table-no-match">No rows match</p>`
+      : '';
+
   return `
     ${summaryCard}
     <div class="array-meta-row">
       <div class="array-meta">${escapeHtml(meta)}</div>
     </div>
     ${note}
+    ${none}
     <div class="array-list">
       ${cards.join('')}
     </div>
@@ -2723,6 +2786,30 @@ function renderRecordView(recordType, record, activeTemplate) {
 }
 
 /**
+ * The line above a record that says which template laid it out, or why none
+ * did. Empty when the Template dropdown is set to None, as in Table mode.
+ *
+ * @param {any} record
+ * @param {{ entry: any, templateObj: any } | null} resolved
+ * @returns {string}
+ */
+function recordTemplateNote(record, resolved) {
+  if (resolved) {
+    const { entry, templateObj } = resolved;
+    return countTemplateFieldHits(templateObj, record)
+      ? `Fields from: ${entry.name}`
+      : `${entry.name} has none of its fields on this record.`;
+  }
+  if (state.activeTemplateId === TEMPLATE_AUTO_ID) {
+    return 'No template matches. Showing the default view.';
+  }
+  const explicit = getExplicitActiveTemplate();
+  return explicit
+    ? `${explicit.name} does not match this record. Showing the default view.`
+    : '';
+}
+
+/**
  * Issue Template (v1)
  * Focus on the fields that usually matter first.
  * Everything else can be explored later via Raw JSON.
@@ -2864,14 +2951,14 @@ function renderGenericPrettyView(record) {
   const summary = buildGenericSummary(record);
 
   return `
-    ${renderCollapsibleCard('Generic Pretty View', true, [
+    ${renderCollapsibleCard('Record details', true, [
       renderKV('Top-level type', summary.topType),
       summary.topSummary
         ? renderKV('Top-level summary', summary.topSummary)
         : '',
       summary.highValue.length
         ? renderCollapsibleCard(
-            'Likely important fields',
+            'Key fields',
             true,
             summary.highValue,
           )
@@ -2925,7 +3012,7 @@ function buildGenericSummary(value) {
   // Summary line (short, stable, readable)
   const topSummary = summarizeTopLevel(value);
 
-  // "Likely important fields" (only for objects, and arrays of objects)
+  // "Key fields" (only for objects, and arrays of objects)
   const highValue = buildHighValueFieldRows(value);
 
   return { topType, topSummary, highValue };
@@ -3072,7 +3159,7 @@ function buildHighValueFieldRows(value, basePath = '$') {
     );
   }
 
-  // Add one extra: "Owner-like" fields if present
+  // Add one extra: an owner, author or creator, if present
   const ownerKey = findKey(value, [
     'Owner',
     'owner',
@@ -3085,7 +3172,7 @@ function buildHighValueFieldRows(value, basePath = '$') {
   if (owner != null) {
     const isHeavy = typeof owner === 'object';
     rows.push(
-      renderKV('Owner-like', owner, {
+      renderKV('Owner', owner, {
         collapsible: isHeavy,
         path: isHeavy ? `${basePath}.${ownerKey}` : undefined,
       }),
@@ -3876,6 +3963,8 @@ function wireViewerInteractions(root = els.viewer) {
  * - Marks section headers when matches exist inside (when include collapsed is on)
  */
 function applySearchToViewer() {
+  els.searchStatus.textContent = '';
+
   // Raw view is just a <pre>, do not try to mark it up
   if (state.showRaw) {
     clearSearchMarks();
@@ -3904,7 +3993,6 @@ function applySearchToViewer() {
 
   /** @type {NodeListOf<HTMLElement>} */
   const rows = els.viewer.querySelectorAll('.kv');
-  if (!rows.length) return;
 
   const textOf = (el) => {
     if (!el) return '';
@@ -3940,6 +4028,29 @@ function applySearchToViewer() {
   if (includeCollapsed) {
     markSectionsWithHits();
   }
+
+  showMatchCount(includeCollapsed);
+}
+
+/**
+ * Say how many rows matched. A row around other matching rows is not counted.
+ * @param {boolean} includeCollapsed
+ */
+function showMatchCount(includeCollapsed) {
+  const count = Array.from(els.viewer.querySelectorAll('.kv.is-hit')).filter(
+    (row) => !row.querySelector('.kv.is-hit'),
+  ).length;
+
+  if (count) {
+    els.searchStatus.textContent = `${count} match${count === 1 ? '' : 'es'}`;
+    return;
+  }
+
+  const skipped =
+    !includeCollapsed && els.viewer.querySelector('[data-open="false"]');
+  els.searchStatus.textContent = skipped
+    ? 'No matches in open sections'
+    : 'No matches';
 }
 
 /**
@@ -4037,8 +4148,11 @@ function highlightTextInElement(el, query, visibleOnly) {
   if (blockedTags.has(el.tagName)) return;
 
   // Skip empty/whitespace-only nodes
-  const nodes = getTextNodes(el, visibleOnly).filter((node) =>
-    node.nodeValue?.trim(),
+  // Text already marked, by a row around this one, is left alone
+  const nodes = getTextNodes(el, visibleOnly).filter(
+    (node) =>
+      node.nodeValue?.trim() &&
+      !node.parentElement.classList.contains('jtf-mark'),
   );
 
   if (!nodes.length) return;
@@ -4691,7 +4805,7 @@ function showTableView(fileId, records) {
           <button type="button" class="mini-btn" data-page="1">Next</button>
         </span>
       </div>
-      ${note ? `<p class="table-source">${escapeHtml(note)}</p>` : ''}
+      ${note ? `<p class="template-source">${escapeHtml(note)}</p>` : ''}
       <div id="tableColumns" class="table-columns" role="group" aria-label="Columns" hidden>${boxes}</div>
       <div class="table-scroll" tabindex="0" role="region" aria-label="Table of records"></div>
     </div>
@@ -5083,6 +5197,7 @@ async function addTemplateFiles(files) {
   }
 
   renderTemplateSelect();
+  refreshGlobalSearch();
   showErrorList(els.templateErrors, els.templateErrorList, errors);
 
   // Redraw only when this changes what is on screen (a first template, or one

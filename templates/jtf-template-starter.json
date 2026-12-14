@@ -1,7 +1,7 @@
 {
   "templateVersion": 1,
   "templateName": "Starter Template (Edit Me)",
-  "description": "Copy this file, update paths/labels, then upload it back to JTF. Badge styles include: meta, info, location, money, and status.",
+  "description": "Copy this file, update paths/labels, then load it back into JTF. Badge styles include: meta, info, location, money, and status.",
   "match": {
     "requiredKeys": []
   },
