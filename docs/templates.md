@@ -27,9 +27,9 @@ If you are not seeing template effects, first check your mode.
 
 ## 2) The basic workflow
 
-1. In JTF, click **Download** in the Templates panel to get a starter template.
+1. In JTF, click **Starter template** in the Templates panel to get a starter file.
 2. Edit it (paths and labels). Templates can be saved as `.json` or `.jsonc` (JSON with comments).
-3. Upload the template back into JTF.
+3. Click **Load templates** to load it back into JTF.
 4. Select it in the Template dropdown.
 
 If a template does not load, JTF shows its file name and the reason below the Templates buttons.

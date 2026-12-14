@@ -12,6 +12,7 @@
   --border: rgba(11, 18, 32, 0.14);
   --accent: #0077ff;
   --danger: #c53030;
+  --mark-bg: rgba(34, 197, 94, 0.42);
 
   --radius: 12px;
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.12);
@@ -74,6 +75,7 @@ html[data-theme='dark'] {
   --border: rgba(255, 255, 255, 0.12);
   --accent: #5cc8ff;
   --danger: #ff6b6b;
+  --mark-bg: rgba(126, 231, 135, 0.18);
 
   --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
   --page-bg: radial-gradient(1200px 700px at 20% 0%, #17223a 0%, var(--bg) 55%);
@@ -868,6 +870,16 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   color: var(--muted);
 }
 
+.search-status {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+/* Takes no room in the toolbar, yet stays in place to be announced */
+.search-status:empty {
+  position: absolute;
+}
+
 /* Dark mode: force dropdown menu to match app */
 html[data-theme='dark'] .record-picker select,
 html[data-theme='dark'] .mode-picker select {
@@ -1008,7 +1020,7 @@ html[data-theme='dark'] .toggle input[type='checkbox']:focus-visible {
 
 /* Text highlighting for matched fragments */
 mark.jtf-mark {
-  background: rgba(126, 231, 135, 0.18);
+  background: var(--mark-bg);
   color: var(--text);
   padding: 0 2px;
   border-radius: 4px;
@@ -1136,7 +1148,7 @@ mark.jtf-mark {
     Applies to .kv rows.
 */
 .kv.is-dim {
-  opacity: 0.35;
+  opacity: 0.6;
   filter: saturate(0.7);
 }
 
@@ -1717,7 +1729,7 @@ html[data-theme='dark'] .table-scroll {
   outline-offset: -2px;
 }
 
-.table-source {
+.template-source {
   margin: 0 0 10px;
   color: var(--muted);
   font-size: 12px;

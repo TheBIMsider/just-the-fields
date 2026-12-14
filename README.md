@@ -218,10 +218,10 @@ Want the how-to? Start here: [Templates in JTF](docs/templates.md)
 
 ## Getting started with templates
 
-- Click **Download** in the Templates panel to get a starter file
+- Click **Starter template** in the Templates panel to get a starter file
 - Or download one from the [templates and samples page](https://thebimsider.github.io/just-the-fields/templates/index.html)
 - Edit paths and labels (templates can be `.json` or `.jsonc`)
-- Upload the template back into JTF. If it does not load, JTF shows its file name and the reason
+- Click **Load templates** to load it back into JTF. If it does not load, JTF shows its file name and the reason
 - Click **Clear** to remove the template selection. Your files stay loaded
 - Read the full guide: [Templates in JTF](docs/templates.md)
 

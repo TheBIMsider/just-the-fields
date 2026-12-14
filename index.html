@@ -63,9 +63,9 @@
                 class="btn"
                 href="templates/jtf-template-starter.json"
                 download="jtf-template-starter.json"
-                title="Download a starter template you can edit and upload later (.json or .jsonc)"
+                title="Download a starter template you can edit and load later (.json or .jsonc)"
               >
-                Download
+                Starter template
               </a>
 
               <input
@@ -81,9 +81,9 @@
                 id="uploadTemplateBtn"
                 class="btn"
                 type="button"
-                title="Upload one or more template files (.json or .jsonc)"
+                title="Load one or more template files (.json or .jsonc)"
               >
-                Upload
+                Load templates
               </button>
             </div>
           </div>
@@ -333,11 +333,14 @@
               <input
                 id="searchInput"
                 type="search"
-                placeholder="Search fields, paths, values..."
+                placeholder="Search fields and values…"
                 autocomplete="off"
                 disabled
               />
             </label>
+
+            <!-- Match count for the record search; filled by app.js -->
+            <span id="searchStatus" class="search-status" aria-live="polite"></span>
 
             <label
               class="toggle"
