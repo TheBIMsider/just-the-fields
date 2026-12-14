@@ -67,6 +67,8 @@
 
 /* Dark theme overrides */
 html[data-theme='dark'] {
+  color-scheme: dark; /* native controls and scrollbars */
+
   --bg: #0b0f14;
   --panel: #111826;
   --panel-2: #0f1520;
@@ -457,11 +459,6 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 
 .global-search-input input {
   width: 100%;
-  padding: 9px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.03);
-  color: inherit;
 }
 
 .global-search-actions {
@@ -686,16 +683,6 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 .dataset-filter input {
   width: 220px;
   max-width: 30vw;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 10px;
-  background: var(--panel);
-  color: var(--text);
-}
-
-.dataset-filter input:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .dataset-jump {
@@ -711,16 +698,6 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 
 .dataset-jump input {
   width: 90px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  padding: 8px 10px;
-  background: var(--panel);
-  color: var(--text);
-}
-
-.dataset-jump input:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
 }
 
 .viewer-toolbar {
@@ -839,16 +816,60 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   min-width: 0;
 }
 
+/* ------------------------------------------------------------
+   Search and filter inputs: one look for all of them
+------------------------------------------------------------ */
+
+.global-search-input input,
+.dataset-filter input,
+.dataset-jump input,
+.table-filter,
+.search-group {
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--control-bg);
+  color: var(--text);
+  font-size: 13px;
+}
+
+.global-search-input input,
+.dataset-filter input,
+.dataset-jump input,
+.table-filter,
+.search-group input {
+  padding: 7px 10px;
+}
+
+.global-search-input input:focus-visible,
+.dataset-filter input:focus-visible,
+.dataset-jump input:focus-visible,
+.table-filter:focus-visible,
+.search-group:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.global-search-input input::placeholder,
+.dataset-filter input::placeholder,
+.table-filter::placeholder,
+.search-group input::placeholder {
+  color: var(--muted);
+}
+
+.global-search-input input:disabled,
+.dataset-filter input:disabled,
+.dataset-jump input:disabled,
+.search-group input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 /* Labeled search group (Record search) */
 .search-group {
   display: inline-flex;
   max-width: 100%;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  border-radius: 12px;
-  border: 1px solid var(--control-border);
-  background: var(--control-bg);
+  padding-left: 10px;
 }
 
 .search-tag {
@@ -857,23 +878,14 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   user-select: none;
 }
 
-.search-group:focus-within {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
-
 .search-group input {
+  width: min(360px, 42vw);
+  min-width: 0;
   border: 0;
   outline: none; /* the group shows focus */
   background: transparent;
   color: var(--text);
   font-size: 13px;
-  width: 320px;
-  min-width: 0;
-}
-
-.search-group input::placeholder {
-  color: var(--muted);
 }
 
 .search-status {
@@ -886,37 +898,12 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   position: absolute;
 }
 
-/* Dark mode: force dropdown menu to match app */
-html[data-theme='dark'] .record-picker select,
-html[data-theme='dark'] .mode-picker select {
-  background: #0b0f14;
-  color: var(--text);
-}
-
-/* Dropdown list items */
-html[data-theme='dark'] .record-picker select option,
-html[data-theme='dark'] .mode-picker select option {
-  background: #0b0f14;
-  color: var(--text);
-}
-
 html[data-theme='dark'] .mode-picker select option:disabled {
   color: var(--muted);
 }
 
 .record-picker select:disabled,
 .mode-picker select:disabled {
-  opacity: 0.55;
-}
-
-.search-wrap input {
-  width: min(360px, 42vw);
-  color: var(--text);
-  padding: 8px 10px;
-  font-size: 13px;
-}
-
-.search-wrap input:disabled {
   opacity: 0.55;
 }
 
@@ -1073,6 +1060,13 @@ mark.jtf-mark {
   font-weight: 400;
 }
 
+/* A title with a badge beside it */
+.card-heading {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
 .card-actions {
   display: inline-flex;
   align-items: center;
@@ -1096,6 +1090,11 @@ mark.jtf-mark {
   cursor: not-allowed;
 }
 
+/* What an Expand button opens */
+.value-body {
+  margin-top: 10px;
+}
+
 /* Tighten spacing for empty arrays (Expand array (0)) */
 .is-empty-array {
   margin-top: 0;
@@ -1107,8 +1106,8 @@ mark.jtf-mark {
   padding-bottom: 4px;
 }
 
-.is-empty-array [data-value-body='true'] {
-  margin-top: 6px !important;
+.is-empty-array .value-body {
+  margin-top: 6px;
 }
 
 /* Previews are inline UI hints, not code blocks */
@@ -1253,7 +1252,7 @@ mark.jtf-mark {
   display: grid;
   grid-template-columns: 220px 1fr;
   gap: 10px;
-  padding: 7px 0;
+  padding: 5px 0;
   border-bottom: 1px solid var(--divider);
 }
 
@@ -1393,106 +1392,94 @@ mark.jtf-mark {
   border: 1px solid var(--border);
 }
 
-.array-meta {
-  color: var(--muted);
-  font-size: 12px;
-  margin: 4px 0 6px; /* tighter */
-}
-
-.array-list {
-  display: grid;
-  gap: 8px; /* tighter vertical spacing between items */
-}
-
-/* Compact mode for array item cards only */
-.array-list .card.array-item-card {
-  margin-bottom: 0; /* the grid gap handles spacing */
-}
-
-/* The array item header was double-padded (header + button). Kill header padding here. */
-.array-list .card.array-item-card .card-header {
-  padding: 0;
-}
-
-/* Extra-compact layout inside expanded array items only */
-.array-list .card.array-item-card .kv,
-.array-list .card.array-item-card .field {
-  padding: 3px 0; /* tighter */
-  gap: 6px; /* tighter */
-}
-
-/* Narrow the label column inside array items so values start sooner */
-.array-list .card.array-item-card {
-  --kv-label: 160px;
-}
-
-/* Slightly smaller text inside array items to reduce visual bulk */
-.array-list .card.array-item-card .kv .k,
-.array-list .card.array-item-card .kv .v,
-.array-list .card.array-item-card .field-label,
-.array-list .card.array-item-card .field-value {
-  font-size: 11.5px; /* global is 12px */
-}
-
-/* First KV row inside array items should hug the header */
-.array-list .card.array-item-card .kv:first-child {
-  padding-top: 0;
-}
-
-.array-list .card.array-item-card .card-header-button {
-  padding: 6px 10px; /* tighter header row */
-}
-
-.array-list .card.array-item-card .card-body {
-  padding: 2px 10px 6px;
-}
-
-/* Slightly tighter line height inside expanded array items */
-.array-list .card.array-item-card .kv .v,
-.array-list .card.array-item-card .field-value {
-  line-height: 1.25;
-}
-
-.array-item {
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: rgba(255, 255, 255, 0.03);
-  padding: 6px 8px; /* tighter */
-}
-
-/* Array item headers should not visually separate from their content */
-.array-list .card.array-item-card .card-header {
-  border-bottom: none;
-}
-
-/* When an array item is expanded, give it a touch of structure */
-.array-list .card.array-item-card[data-open='true'] {
-  background: rgba(92, 200, 255, 0.035);
-  box-shadow: 0 0 0 1px rgba(92, 200, 255, 0.14) inset;
-}
-
-/* Add a little breathing room ONLY for expanded content */
-.array-list .card.array-item-card[data-open='true'] .card-body {
-  padding-top: 6px;
-}
-
-/* Separator under the array item header only when expanded */
-.array-list .card.array-item-card[data-open='true'] .card-header {
-  border-bottom: 1px solid var(--divider);
-}
+/* ------------------------------------------------------------
+   Arrays and array item cards
+------------------------------------------------------------ */
 
 .array-meta-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  margin: 8px 0 10px;
+  margin: 2px 0 4px;
+}
+
+.array-meta {
+  color: var(--muted);
+  font-size: 12px;
+  margin: 2px 0 4px;
 }
 
 .array-note {
   color: var(--muted);
   font-size: 12px;
-  margin: 0 0 10px;
+  margin: 0 0 4px;
+}
+
+.array-list {
+  display: grid;
+  gap: 2px;
+}
+
+.array-list .card.array-item-card {
+  margin-bottom: 0; /* the grid gap handles spacing */
+  --kv-label: 160px; /* narrower, so values start sooner */
+}
+
+/* No header padding (the button has its own) and no line until opened */
+.array-list .card.array-item-card .card-header {
+  padding: 0;
+  border-bottom: none;
+}
+
+.array-list .card.array-item-card .card-header-button {
+  padding: 6px 10px;
+}
+
+.array-list .card.array-item-card .card-body {
+  padding: 2px 10px 6px;
+}
+
+/* An opened item gets a tint, a separator and a little more room */
+.array-list .card.array-item-card[data-open='true'] {
+  background: rgba(92, 200, 255, 0.035);
+  box-shadow: 0 0 0 1px rgba(92, 200, 255, 0.14) inset;
+}
+
+.array-list .card.array-item-card[data-open='true'] .card-header {
+  border-bottom: 1px solid var(--divider);
+}
+
+.array-list .card.array-item-card[data-open='true'] .card-body {
+  padding-top: 6px;
+}
+
+/* Compact rows inside an item */
+.array-list .card.array-item-card .kv,
+.array-list .card.array-item-card .field {
+  padding: 3px 0;
+  gap: 6px;
+}
+
+.array-list .card.array-item-card .kv:first-child {
+  padding-top: 0;
+}
+
+.array-list .card.array-item-card .kv .k,
+.array-list .card.array-item-card .kv .v,
+.array-list .card.array-item-card .field-label,
+.array-list .card.array-item-card .field-value {
+  font-size: 11.5px;
+}
+
+.array-list .card.array-item-card .kv .v,
+.array-list .card.array-item-card .field-value {
+  line-height: 1.25;
+}
+
+.card.array-item-card .badge {
+  padding: 1px 7px;
+  font-size: 11.5px;
 }
 
 .sr-only {
@@ -1574,75 +1561,9 @@ mark.jtf-mark {
     grid-template-columns: 1fr;
   }
 
-  .search-wrap input {
+  .search-group input {
     width: min(520px, 70vw);
   }
-}
-
-/* === Workflow timeline / array item cards (CLEAN) === */
-
-/* Array list container */
-.array-list {
-  margin: 0;
-  padding: 0;
-  gap: 2px;
-}
-
-/* Remove the outer wrapper look (no floating container) */
-.array-item {
-  border: 0;
-  background: transparent;
-  border-radius: 0;
-  padding: 0;
-}
-
-/* Card header + button density */
-.card.array-item-card .card-header {
-  padding: 4px;
-}
-
-.card.array-item-card .card-header-button {
-  padding: 4px 8px;
-}
-
-/* Card body density */
-.card.array-item-card .card-body {
-  padding: 4px 8px;
-}
-
-/* Rows inside expanded cards */
-.card.array-item-card .kv,
-.card.array-item-card .field {
-  padding: 2px 0;
-  gap: 6px;
-}
-
-/* Text density inside */
-.card.array-item-card .kv .v,
-.card.array-item-card .field-value {
-  line-height: 1.2;
-}
-
-/* Chips inside workflow cards */
-.card.array-item-card .badge {
-  padding: 1px 7px;
-  font-size: 11.5px;
-}
-
-/* Meta spacing (above the list) */
-.array-meta {
-  margin: 2px 0 4px;
-}
-.array-meta-row {
-  margin: 2px 0 4px;
-}
-.array-note {
-  margin: 0 0 4px;
-}
-
-/* Optional: tighten generic fields a bit */
-.field {
-  padding: 5px 0;
 }
 
 /* ================================
@@ -1680,11 +1601,6 @@ mark.jtf-mark {
   scroll-padding-top: 36px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
-}
-
-/* Dark scrollbars to match */
-html[data-theme='dark'] .table-scroll {
-  color-scheme: dark;
 }
 
 .table-scroll:focus-visible {
@@ -1795,12 +1711,6 @@ html[data-theme='dark'] .table-scroll {
 .table-filter {
   width: 240px;
   max-width: 100%;
-  padding: 7px 10px;
-  border-radius: 10px;
-  border: 1px solid var(--control-border);
-  background: var(--control-bg);
-  color: var(--text);
-  font-size: 13px;
 }
 
 .table-count {

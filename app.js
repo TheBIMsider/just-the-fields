@@ -122,6 +122,8 @@ const els = {
   globalSearchInput: document.getElementById('globalSearchInput'),
   globalSearchResults: document.getElementById('globalSearchResults'),
   globalSearchMeta: document.getElementById('globalSearchMeta'),
+  globalSearchStatus: document.getElementById('globalSearchStatus'),
+  fileStatus: document.getElementById('fileStatus'),
   globalSearchAction: document.getElementById('globalSearchAction'),
   globalSearchClearBtn: document.getElementById('globalSearchClearBtn'),
 };
@@ -524,7 +526,7 @@ function init() {
     });
   }
 
-  // Persist dataset row input as the user types (even before Go)
+  // Persist dataset row input as the user types (even before Jump)
   if (els.datasetJump) {
     els.datasetJump.addEventListener('input', () => {
       const lf = getActiveFile();
@@ -905,6 +907,15 @@ function clearAll() {
 function renderFileList() {
   els.fileListActions.hidden = state.files.length === 0;
 
+  // Announce the count, not the list. Selecting a file leaves it unchanged, and
+  // the first, empty, page has nothing to announce.
+  const count = state.files.length;
+  let status = `${count} file${count === 1 ? '' : 's'} loaded`;
+  if (!count) status = els.fileStatus.textContent ? 'No files loaded' : '';
+  if (els.fileStatus.textContent !== status) {
+    els.fileStatus.textContent = status;
+  }
+
   if (state.files.length === 0) {
     els.fileList.innerHTML = `<div class="empty-state">No files loaded yet.</div>`;
     return;
@@ -1012,6 +1023,7 @@ function renderGlobalSearch() {
 
   if (!open) {
     els.globalSearchMeta.textContent = '';
+    els.globalSearchStatus.textContent = '';
     return;
   }
 
@@ -1024,6 +1036,15 @@ function renderGlobalSearch() {
       count === 1 ? '' : 's'
     }`;
   }
+
+  // Announce a short count rather than the whole result list
+  let status = '';
+  if (q) {
+    status = count
+      ? els.globalSearchMeta.textContent
+      : 'No matches found';
+  }
+  els.globalSearchStatus.textContent = status;
 
   // Render results list
   if (!els.globalSearchResults) return;
@@ -1880,8 +1901,8 @@ function renderDatasetView(arr, lfId) {
         <h3 class="card-title">Row ${safe + 1} of ${arr.length}</h3>
         <div class="chevron">Dataset</div>
       </div>
-      ${jumpNote}
       <div class="card-body">
+        ${jumpNote}
         ${renderObjectAsKv(item, `$[${safe}]`)}
       </div>
     </div>
@@ -2869,7 +2890,7 @@ function renderIssueTemplate(issue) {
   return `
     <div class="card">
       <div class="card-header">
-        <div style="display:flex; align-items:center; gap:10px;">
+        <div class="card-heading">
           <h3 class="card-title">${headerTitle}</h3>
           ${headerBadge}
         </div>
@@ -2986,7 +3007,7 @@ function renderCollapsibleCard(title, open, bodyParts) {
   const deferred = !open && typeof bodyParts === 'function';
   const lazyAttr = deferred ? deferBody(buildBody) : '';
   const isOpen = open ? 'true' : 'false';
-  const bodyStyle = open ? '' : 'style="display:none;"';
+  const bodyHidden = open ? '' : 'hidden';
   const chevron = open ? 'v' : '>';
 
   return `
@@ -3001,7 +3022,7 @@ function renderCollapsibleCard(title, open, bodyParts) {
           </button>
         </h3>
       </div>
-      <div class="card-body" data-collapsible-body="true" ${bodyStyle} ${lazyAttr}>
+      <div class="card-body" data-collapsible-body="true" ${bodyHidden} ${lazyAttr}>
         ${deferred ? '' : buildBody()}
       </div>
     </div>
@@ -3435,7 +3456,7 @@ function renderValue(value, opts) {
 
     const lazyAttr = deferBody(() => renderArrayAsList(value, o.path || '$'));
     parts.push(
-      `<div data-value-body="true" style="display:none; margin-top:10px;" ${lazyAttr}>`,
+      `<div class="value-body" data-value-body="true" hidden ${lazyAttr}>`,
       `</div>`,
       `</div>`,
     );
@@ -3458,7 +3479,7 @@ function renderValue(value, opts) {
       `<div data-value-collapsible="true" data-open="false" class="value-object">`,
       `<button class="mini-btn" type="button" data-toggle-value="true" aria-expanded="false">Expand object (${keys.length} keys)</button>`,
       `<span class="object-preview">Preview: ${escapeHtml(preview)}</span>`,
-      `<div data-value-body="true" style="display:none; margin-top:10px;" ${lazyAttr}>`,
+      `<div class="value-body" data-value-body="true" hidden ${lazyAttr}>`,
       `</div>`,
       `</div>`,
     ].join('');
@@ -3730,7 +3751,7 @@ function renderArrayItem(parentArr, item, idx, arrayPath = '$') {
     `</button>`,
     `</h3>`,
     `</div>`,
-    `<div class="card-body" data-collapsible-body="true" style="display:none;" ${lazyAttr}>`,
+    `<div class="card-body" data-collapsible-body="true" hidden ${lazyAttr}>`,
     `</div>`,
     `</div>`,
   ].join('');
@@ -3925,7 +3946,7 @@ function wireViewerInteractions(root = els.viewer) {
       card.setAttribute('data-open', next ? 'true' : 'false');
       btn.setAttribute('aria-expanded', next ? 'true' : 'false');
       if (next) buildLazy(body);
-      body.style.display = next ? '' : 'none';
+      body.hidden = !next;
       chev.textContent = next ? 'v' : '>';
       refreshSearch();
     });
@@ -3947,7 +3968,7 @@ function wireViewerInteractions(root = els.viewer) {
         const next = !open;
         wrap.setAttribute('data-open', next ? 'true' : 'false');
         if (next) buildLazy(body);
-        body.style.display = next ? '' : 'none';
+        body.hidden = !next;
         btn.textContent = next ? collapseLabel : expandLabel;
         btn.setAttribute('aria-expanded', String(next));
 
@@ -4104,7 +4125,7 @@ function clearTextHighlights() {
 
 /**
  * The text nodes inside an element. With visibleOnly, anything collapsed
- * (under display: none) is left out.
+ * (under a hidden element) is left out.
  * @param {Element} el
  * @param {boolean} visibleOnly
  * @returns {Node[]}
@@ -4117,7 +4138,7 @@ function getTextNodes(el, visibleOnly) {
       acceptNode(node) {
         if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT;
         // Rejecting an element skips everything inside it
-        return visibleOnly && node.style.display === 'none'
+        return visibleOnly && node.hidden
           ? NodeFilter.FILTER_REJECT
           : NodeFilter.FILTER_SKIP;
       },
