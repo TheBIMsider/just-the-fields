@@ -24,6 +24,10 @@
   --page-bg: radial-gradient(1200px 700px at 20% 0%, #e9f0ff 0%, var(--bg) 55%);
   --control-bg: rgba(255, 255, 255, 0.92);
   --control-border: rgba(11, 18, 32, 0.18);
+  --link: #0060d0;
+  --hover: rgba(11, 18, 32, 0.06);
+  --divider: rgba(11, 18, 32, 0.1);
+  --dash-border: rgba(11, 18, 32, 0.3);
 
   /* Badge colors — light theme */
   --badge-neutral-bg: rgba(100, 116, 139, 0.14);
@@ -75,6 +79,10 @@ html[data-theme='dark'] {
   --page-bg: radial-gradient(1200px 700px at 20% 0%, #17223a 0%, var(--bg) 55%);
   --control-bg: rgba(0, 0, 0, 0.22);
   --control-border: rgba(255, 255, 255, 0.12);
+  --link: #5cc8ff;
+  --hover: rgba(255, 255, 255, 0.07);
+  --divider: rgba(255, 255, 255, 0.06);
+  --dash-border: rgba(255, 255, 255, 0.22);
 
   --badge-neutral-bg: rgba(148, 163, 184, 0.18);
   --badge-neutral-border: rgba(148, 163, 184, 0.32);
@@ -420,12 +428,17 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 }
 
 .global-search-toggle:hover {
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--hover);
 }
 
 .global-search-title {
   font-weight: 800;
   font-size: 13px;
+}
+
+.global-search-toggle:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px; /* inside, so the box does not clip it */
 }
 
 .global-search-meta {
@@ -473,7 +486,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 }
 
 .global-hit:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--hover);
 }
 
 .global-hit-top {
@@ -516,7 +529,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 
 .drop-zone {
   margin: 14px;
-  border: 1.5px dashed rgba(255, 255, 255, 0.22);
+  border: 1.5px dashed var(--dash-border);
   border-radius: var(--radius);
   padding: 16px;
   position: relative;
@@ -559,7 +572,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 
 .drop-hint {
   margin-top: 10px;
-  color: rgba(159, 176, 195, 0.85);
+  color: var(--muted);
   font-size: 12px;
 }
 
@@ -601,12 +614,14 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 }
 
 .file-item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--hover);
 }
 
 .file-item.active {
   border-color: rgba(92, 200, 255, 0.8);
-  box-shadow: 0 0 0 2px rgba(92, 200, 255, 0.14) inset;
+  box-shadow:
+    4px 0 0 var(--accent) inset,
+    0 0 0 2px rgba(92, 200, 255, 0.14) inset;
 }
 
 .file-name {
@@ -830,9 +845,14 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   user-select: none;
 }
 
+.search-group:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
 .search-group input {
   border: 0;
-  outline: none;
+  outline: none; /* the group shows focus */
   background: transparent;
   color: var(--text);
   font-size: 13px;
@@ -865,9 +885,6 @@ html[data-theme='dark'] .mode-picker select option {
 
 .search-wrap input {
   width: min(360px, 42vw);
-  border-radius: 10px;
-  border: 1px solid var(--control-border);
-  background: var(--control-bg);
   color: var(--text);
   padding: 8px 10px;
   font-size: 13px;
@@ -932,9 +949,13 @@ html[data-theme='dark'] .toggle input[type='checkbox']:focus-visible {
   min-height: 420px;
 }
 
+.viewer a {
+  color: var(--link);
+}
+
 .empty-state {
   padding: 14px;
-  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border: 1px dashed var(--dash-border);
   border-radius: var(--radius);
   color: var(--muted);
   background: rgba(255, 255, 255, 0.03);
@@ -1005,9 +1026,9 @@ mark.jtf-mark {
   cursor: pointer;
 }
 
-.card-header-button:focus {
-  outline: 2px solid rgba(92, 200, 255, 0.55);
-  outline-offset: 2px;
+.card-header-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px; /* inside, so the card does not clip it */
 }
 
 .card-header .card-title {
@@ -1029,7 +1050,7 @@ mark.jtf-mark {
 }
 
 .mini-btn:hover {
-  background: rgba(255, 255, 255, 0.08);
+  background: var(--hover);
 }
 
 /* Tighten spacing for empty arrays (Expand array (0)) */
@@ -1065,7 +1086,7 @@ mark.jtf-mark {
   grid-template-columns: 220px 1fr;
   gap: 10px;
   padding: 7px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--divider);
 }
 
 .kv:last-child {
@@ -1167,7 +1188,7 @@ mark.jtf-mark {
   grid-template-columns: 220px 1fr;
   gap: 10px;
   padding: 7px 0;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--divider);
 }
 
 .field:last-child {
@@ -1391,7 +1412,7 @@ mark.jtf-mark {
 
 /* Separator under the array item header only when expanded */
 .array-list .card.array-item-card[data-open='true'] .card-header {
-  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  border-bottom: 1px solid var(--divider);
 }
 
 .array-meta-row {
@@ -1422,7 +1443,7 @@ mark.jtf-mark {
 
 .app-footer {
   padding: 10px 16px 18px;
-  color: rgba(159, 176, 195, 0.8);
+  color: var(--muted);
 }
 
 .app-footer .footer-links {
@@ -1666,10 +1687,6 @@ html[data-theme='dark'] .table-scroll {
 .table-sort:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-.record-table a {
-  color: var(--accent);
 }
 
 /* Kept inside the cell, which clips what is outside it */
