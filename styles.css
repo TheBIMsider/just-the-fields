@@ -41,7 +41,7 @@
 
   --badge-blue-bg: rgba(37, 99, 235, 0.15);
   --badge-blue-border: rgba(37, 99, 235, 0.25);
-  --badge-blue-text: #2563eb;
+  --badge-blue-text: #1d4ed8;
 
   --badge-purple-bg: rgba(124, 58, 237, 0.15);
   --badge-purple-border: rgba(124, 58, 237, 0.25);
@@ -57,7 +57,7 @@
 
   --badge-red-bg: rgba(220, 38, 38, 0.18);
   --badge-red-border: rgba(220, 38, 38, 0.3);
-  --badge-red-text: #dc2626;
+  --badge-red-text: #991b1b;
 }
 
 /* Keep the hidden attribute working on elements whose class sets display */
@@ -541,7 +541,7 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 }
 
 .drop-zone:focus {
-  outline: 2px solid rgba(92, 200, 255, 0.55);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
@@ -735,6 +735,12 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 .viewer-title {
   margin: 0;
   font-size: 14px;
+}
+
+/* A long file name wraps instead of pushing the controls out of view */
+.toolbar-left {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .viewer-meta {
@@ -965,12 +971,8 @@ html[data-theme='dark'] .toggle input[type='checkbox'] {
 }
 
 .toggle input[type='checkbox']:focus-visible {
-  outline: 2px solid rgba(0, 119, 255, 0.35);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
-}
-
-html[data-theme='dark'] .toggle input[type='checkbox']:focus-visible {
-  outline: 2px solid rgba(92, 200, 255, 0.45);
 }
 
 .viewer {
@@ -1062,6 +1064,13 @@ mark.jtf-mark {
 
 .card-header .card-title {
   margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+/* The header button sits in the h3; its chevron keeps the normal weight */
+.card-header .chevron {
+  font-weight: 400;
 }
 
 .card-actions {
@@ -1117,7 +1126,7 @@ mark.jtf-mark {
 
 .kv {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: var(--kv-label, 220px) minmax(0, 1fr);
   gap: 10px;
   padding: 7px 0;
   border-bottom: 1px solid var(--divider);
@@ -1169,7 +1178,7 @@ mark.jtf-mark {
 
 .kvlist-row {
   display: grid;
-  grid-template-columns: 220px 1fr;
+  grid-template-columns: var(--kv-label, 220px) minmax(0, 1fr);
   gap: 10px;
   align-items: start;
 }
@@ -1194,9 +1203,32 @@ mark.jtf-mark {
   font-style: italic;
 }
 
+/* A nested object gets a narrower label column, so values keep their room */
+.value-object .kv {
+  --kv-label: 120px;
+}
+
+/* From the third level down, labels sit above their values */
+.value-object .value-object .value-object .kv {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
+/* Inside an array item, a label sits above a nested list, so each level of
+   arrays costs only the card padding */
+.array-item-card .kv:has(> .v .array-list) {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 2px;
+}
+
 @media (max-width: 980px) {
-  .kv {
-    grid-template-columns: 1fr;
+  .kv,
+  .kvlist-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .kvlist-row {
+    gap: 2px;
   }
 }
 
@@ -1390,8 +1422,8 @@ mark.jtf-mark {
 }
 
 /* Narrow the label column inside array items so values start sooner */
-.array-list .card.array-item-card .kv {
-  grid-template-columns: 160px 1fr; /* tighter label column */
+.array-list .card.array-item-card {
+  --kv-label: 160px;
 }
 
 /* Slightly smaller text inside array items to reduce visual bulk */
@@ -1644,7 +1676,7 @@ mark.jtf-mark {
 .table-scroll {
   max-height: 70vh;
   overflow: auto;
-  /* A row focused from the keyboard stays clear of the sticky header */
+  /* A row reached from the keyboard stays clear of the sticky header */
   scroll-padding-top: 36px;
   border: 1px solid var(--border);
   border-radius: var(--radius);
@@ -1694,16 +1726,25 @@ html[data-theme='dark'] .table-scroll {
 }
 
 .record-table tbody tr:hover {
-  background: rgba(92, 200, 255, 0.07);
+  background: var(--hover);
 }
 
 .record-table tbody tr {
   cursor: pointer;
 }
 
-.record-table tbody tr:focus-visible {
+.table-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.table-open:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: -2px;
+  outline-offset: 2px;
 }
 
 .table-sort {

@@ -153,7 +153,7 @@ Best for comparing records.
 - One row per record, numbered as in Records mode
 - Sort by a column, filter rows, and show or hide columns
 - 100 rows per page
-- Click a row (or press Enter on it) to open that record in Records mode
+- Click a row (or Tab to its number and press Enter or Space) to open that record in Records mode
 - Templates can choose the columns, labels and formats
 - Never picked automatically: choose **Table** from the **Mode** dropdown
 
