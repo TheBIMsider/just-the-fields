@@ -582,13 +582,13 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   text-align: right;
 }
 
-.template-errors {
+.upload-errors {
   color: var(--danger);
   font-size: 12px;
   text-align: right;
 }
 
-.template-errors ul {
+.upload-errors ul {
   margin: 0 0 6px;
   padding: 0;
   list-style: none;
@@ -596,8 +596,12 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   overflow-wrap: anywhere;
 }
 
-.template-errors li + li {
+.upload-errors li + li {
   margin-top: 6px;
+}
+
+#fileErrors {
+  margin: 0 14px 8px;
 }
 
 .file-list {
@@ -925,6 +929,15 @@ html[data-theme='dark'] .toggle input[type='checkbox'] {
   background: rgba(255, 255, 255, 0.06);
 }
 
+.toggle:has(input:disabled) {
+  opacity: 0.45;
+}
+
+.toggle:has(input:disabled),
+.toggle input[type='checkbox']:disabled {
+  cursor: not-allowed;
+}
+
 .toggle input[type='checkbox']::after {
   content: '';
   width: 10px;
@@ -1053,8 +1066,13 @@ mark.jtf-mark {
   white-space: nowrap;
 }
 
-.mini-btn:hover {
+.mini-btn:hover:not(:disabled) {
   background: var(--hover);
+}
+
+.mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 
 /* Tighten spacing for empty arrays (Expand array (0)) */
@@ -1741,11 +1759,6 @@ html[data-theme='dark'] .table-scroll {
   display: inline-flex;
   gap: 8px;
   margin-left: auto;
-}
-
-.table-pager .mini-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
 }
 
 .table-columns {
