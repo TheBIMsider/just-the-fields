@@ -878,6 +878,10 @@ html[data-theme='dark'] .mode-picker select option {
   color: var(--text);
 }
 
+html[data-theme='dark'] .mode-picker select option:disabled {
+  color: var(--muted);
+}
+
 .record-picker select:disabled,
 .mode-picker select:disabled {
   opacity: 0.55;
