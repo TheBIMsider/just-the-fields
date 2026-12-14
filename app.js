@@ -106,6 +106,9 @@ const els = {
   templateErrors: document.getElementById('templateErrors'),
   templateErrorList: document.getElementById('templateErrorList'),
   dismissTemplateErrorsBtn: document.getElementById('dismissTemplateErrorsBtn'),
+  fileErrors: document.getElementById('fileErrors'),
+  fileErrorList: document.getElementById('fileErrorList'),
+  dismissFileErrorsBtn: document.getElementById('dismissFileErrorsBtn'),
   templateSelect: document.getElementById('templateSelect'),
 
   clearBtn: document.getElementById('clearBtn'),
@@ -452,8 +455,13 @@ function init() {
   });
 
   els.dismissTemplateErrorsBtn.addEventListener('click', () => {
-    showTemplateErrors([]);
+    showErrorList(els.templateErrors, els.templateErrorList, []);
     els.uploadTemplateBtn.focus();
+  });
+
+  els.dismissFileErrorsBtn.addEventListener('click', () => {
+    showErrorList(els.fileErrors, els.fileErrorList, []);
+    els.dropZone.focus();
   });
 
   // Templates
@@ -660,11 +668,21 @@ async function onDrop(e) {
 }
 
 /**
- * Add files to state (JSON only), parse them, update UI.
+ * Add files to state (JSON only), parse them, update UI. Other files are listed
+ * on screen with the reason they were skipped.
  * @param {File[]} files
  */
 async function addFiles(files) {
   const jsonFiles = files.filter((f) => isProbablyJsonFile(f));
+  const skipped = files
+    .filter((f) => !isProbablyJsonFile(f))
+    .map((f) => ({
+      name: f.name,
+      reason: f.name.toLowerCase().endsWith('.jsonc')
+        ? 'Not a .json file. Templates are loaded with the Upload button.'
+        : 'Not a .json file.',
+    }));
+  showErrorList(els.fileErrors, els.fileErrorList, skipped);
   if (jsonFiles.length === 0) return;
 
   const startId = state.files.length
@@ -774,7 +792,8 @@ function setActiveFile(id) {
 
 /**
  * Show the controls that belong to the current mode. Table mode has no record
- * to pick or search, and the dataset controls work only in Dataset mode.
+ * to pick or search, and the dataset controls work only in Dataset mode, with
+ * Raw JSON off.
  * @param {boolean} datasetMode
  * @param {boolean} [tableMode]
  */
@@ -793,7 +812,7 @@ function applyViewerMode(datasetMode, tableMode = false) {
     els.datasetGoBtn,
     els.datasetResetBtn,
   ].forEach((control) => {
-    if (control) control.disabled = !datasetMode;
+    if (control) control.disabled = !datasetMode || state.showRaw;
   });
 }
 
@@ -855,6 +874,7 @@ function clearAll() {
   applyViewerMode(false);
   if (els.datasetFilter) els.datasetFilter.value = '';
   if (els.datasetJump) els.datasetJump.value = '';
+  showErrorList(els.fileErrors, els.fileErrorList, []);
 
   els.recordSelect.innerHTML = `<option value="0">1</option>`;
   recordOptionsSource = null;
@@ -1067,6 +1087,10 @@ function onGlobalHitActivate(el) {
   const rowIndex = Number(el.getAttribute('data-row-index'));
 
   setActiveFile(fileId);
+
+  // A result points into the formatted view, not the raw file
+  state.showRaw = false;
+  els.rawToggle.checked = false;
 
   if (kind === 'dataset' && Number.isFinite(rowIndex)) {
     // Force Dataset mode for this file and jump to that row
@@ -1297,7 +1321,7 @@ function renderViewer() {
 
   // Records search is not applicable in Dataset Mode (dataset has its own filter)
   if (els.searchInput) {
-    els.searchInput.disabled = datasetMode;
+    els.searchInput.disabled = datasetMode || state.showRaw;
 
     if (datasetMode) {
       // Clear any record-search state so we don't show stale highlights
@@ -1311,7 +1335,7 @@ function renderViewer() {
 
   // Include-collapsed is only relevant for record searching
   if (els.includeCollapsedToggle) {
-    els.includeCollapsedToggle.disabled = datasetMode;
+    els.includeCollapsedToggle.disabled = datasetMode || state.showRaw;
 
     if (datasetMode) {
       state.includeCollapsedInSearch = false;
@@ -1323,6 +1347,8 @@ function renderViewer() {
   const tableMode = !lf.error && userMode === 'table';
 
   applyViewerMode(datasetMode, tableMode);
+  // Raw JSON has no field paths to show
+  els.pathToggle.disabled = state.showRaw;
 
   // If raw toggle is on, always show raw (even if parse failed).
   if (state.showRaw) {
@@ -5057,7 +5083,7 @@ async function addTemplateFiles(files) {
   }
 
   renderTemplateSelect();
-  showTemplateErrors(errors);
+  showErrorList(els.templateErrors, els.templateErrorList, errors);
 
   // Redraw only when this changes what is on screen (a first template, or one
   // more for "Auto" to pick from), so that open sections otherwise stay open
@@ -5068,18 +5094,20 @@ async function addTemplateFiles(files) {
 }
 
 /**
- * List the templates that did not load. An empty list hides the message.
+ * List the files that did not load. An empty list hides the message.
+ * @param {HTMLElement} box
+ * @param {HTMLElement} list
  * @param {{ name: string, reason: string }[]} errors
  */
-function showTemplateErrors(errors) {
-  els.templateErrorList.replaceChildren(
+function showErrorList(box, list, errors) {
+  list.replaceChildren(
     ...errors.map((e) => {
       const li = document.createElement('li');
       li.textContent = `${e.name}: ${e.reason}`;
       return li;
     }),
   );
-  els.templateErrors.hidden = errors.length === 0;
+  box.hidden = errors.length === 0;
 }
 
 /** Refresh the Template dropdown UI from state. */

@@ -118,7 +118,7 @@
           <div class="files-subtitle">Templates apply in Records and Table mode.</div>
 
           <!-- Templates from the last upload that did not load -->
-          <div id="templateErrors" class="template-errors" role="alert" hidden>
+          <div id="templateErrors" class="upload-errors" role="alert" hidden>
             <ul id="templateErrorList"></ul>
             <button id="dismissTemplateErrorsBtn" class="mini-btn" type="button">
               Dismiss
@@ -196,6 +196,14 @@
               Viewer-only. Nothing leaves your browser.
             </div>
           </div>
+        </div>
+
+        <!-- Files from the last selection or drop that were skipped -->
+        <div id="fileErrors" class="upload-errors" role="alert" hidden>
+          <ul id="fileErrorList"></ul>
+          <button id="dismissFileErrorsBtn" class="mini-btn" type="button">
+            Dismiss
+          </button>
         </div>
 
         <div id="fileListActions" class="file-list-actions" hidden>
