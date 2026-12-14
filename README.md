@@ -54,31 +54,31 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
 <figure style="margin-bottom: 24px;">
   <img
     width="1920"
-    height="993"
+    height="1080"
     alt="Dataset view in light mode"
     src="landing/assets/JTF_D_LM.png"
   />
   <figcaption>
-    Dataset mode showing a large JSON array (light theme)
+    Dataset mode showing a list of support tickets (light theme)
   </figcaption>
 </figure>
 
 <figure>
   <img 
     width="1920" 
-    height="993" 
+    height="1079" 
     alt="Record mode view in dark mode"
     src="landing/assets/JTF_R_DM.png"
   />
   <figcaption>
-    Records mode showing a car record with the record list open (dark theme)
+    Records mode showing a car record with all its fields (dark theme)
   </figcaption>
 </figure>
 
 <figure style="margin-top: 24px;">
   <img
     width="1920"
-    height="993"
+    height="1079"
     alt="Table mode view in light mode"
     src="landing/assets/JTF_T_SM.png"
   />
