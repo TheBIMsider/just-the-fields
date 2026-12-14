@@ -875,6 +875,11 @@ function renderFileList() {
     return;
   }
 
+  // The list is rebuilt below, so note which item holds keyboard focus
+  const focusedId = document.activeElement
+    ?.closest('#fileList .file-item')
+    ?.getAttribute('data-file-id');
+
   const html = state.files
     .map((f) => {
       const isActive = f.id === state.activeFileId;
@@ -886,7 +891,7 @@ function renderFileList() {
       return `
         <div class="file-item ${isActive ? 'active' : ''}" data-file-id="${
           f.id
-        }" role="button" tabindex="0">
+        }" role="button" tabindex="0"${isActive ? ' aria-current="true"' : ''}>
           <div class="file-name" title="${escapeHtml(f.name)}">${escapeHtml(
             f.name,
           )}</div>
@@ -906,6 +911,9 @@ function renderFileList() {
     .join('');
 
   els.fileList.innerHTML = html;
+  if (focusedId) {
+    els.fileList.querySelector(`[data-file-id="${focusedId}"]`)?.focus();
+  }
 
   // Click/keyboard handlers for selecting a file
   els.fileList.querySelectorAll('.file-item').forEach((node) => {
