@@ -341,6 +341,8 @@ function init() {
   els.dropZone.addEventListener('dragover', onDragOver);
   els.dropZone.addEventListener('dragleave', onDragLeave);
   els.dropZone.addEventListener('drop', onDrop);
+  window.addEventListener('dragover', blockStrayFileDrop);
+  window.addEventListener('drop', blockStrayFileDrop);
 
   // Click-to-select (input is invisible but clickable)
   els.fileInput.addEventListener('change', async (e) => {
@@ -620,6 +622,17 @@ function setLeftPanelOpen(isOpen) {
   const label = isOpen ? 'Hide sidebar' : 'Show sidebar';
   els.panelToggleBtn.setAttribute('aria-label', label);
   els.panelToggleBtn.title = label;
+}
+
+/**
+ * A file dropped outside the drop zone would be opened by the browser in place
+ * of the app, losing everything loaded. Dragging text is left alone.
+ */
+function blockStrayFileDrop(e) {
+  if (!e.dataTransfer?.types.includes('Files')) return;
+  if (els.dropZone.contains(e.target)) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = 'none';
 }
 
 /** Drag events */
@@ -2401,9 +2414,10 @@ function decodeEntities(value) {
  *
  * @param {any} record
  * @param {{ path: string, label: string, format?: string }} field
+ * @param {string=} basePath Path of `record` itself, for "Paths"
  * @returns {string}
  */
-function renderTemplateField(record, field) {
+function renderTemplateField(record, field, basePath = '$') {
   if (field.hidden === true) return '';
 
   const path = String(field.path || '').trim();
@@ -2414,6 +2428,7 @@ function renderTemplateField(record, field) {
 
   if (!path || !label) return '';
 
+  const fullPath = `${basePath}.${path}`;
   const value = getValueAtPath(record, path);
 
   // Missing path renders empty (silent)
@@ -2442,7 +2457,7 @@ function renderTemplateField(record, field) {
       .map((r) => `<div>${escapeHtml(String(r))}</div>`)
       .join('');
 
-    return renderKVHtml('Changes', html, { path: `$.$TEMPLATE.${path}` });
+    return renderKVHtml('Changes', html, { path: fullPath });
   }
 
   // Template-driven array rendering (array cards) when a field defines sub-fields.
@@ -2462,11 +2477,14 @@ function renderTemplateField(record, field) {
         // Title comes from buildItemSummary(), which also handles workflow actions
         const title = buildItemSummary(item, i);
 
+        // A single object shows as one card and has no index in its path
+        const itemPath = Array.isArray(value) ? `${fullPath}[${i}]` : fullPath;
+
         const buildBodyParts = () =>
           field.fields.map((sf) => {
             if (!sf || typeof sf !== 'object') return '';
             // Reuse the same renderer for each sub-field, but against the array item.
-            return renderTemplateField(item, sf);
+            return renderTemplateField(item, sf, itemPath);
           });
 
         // Default closed, like other arrays
@@ -2475,7 +2493,7 @@ function renderTemplateField(record, field) {
       .join('');
 
     if (!cardsHtml) return '';
-    return renderKVHtml(label, cardsHtml, { path: `$.$TEMPLATE.${path}` });
+    return renderKVHtml(label, cardsHtml, { path: fullPath });
   }
 
   if (format === 'badge') {
@@ -2522,14 +2540,14 @@ function renderTemplateField(record, field) {
   if (format === 'kvlist') {
     const html = renderKvListValue(value, field);
     if (!html) return '';
-    return renderKVHtml(label, html, { path: `$.$TEMPLATE.${path}` });
+    return renderKVHtml(label, html, { path: fullPath });
   }
 
   if (format === 'json') {
     const isHeavy = value && typeof value === 'object';
     return renderKV(label, value, {
       collapsible: Boolean(isHeavy),
-      path: `$.$TEMPLATE.${path}`,
+      path: fullPath,
       link: false,
       rich: false,
     });
@@ -2699,20 +2717,23 @@ function renderIssueTemplate(issue) {
   const due = pickFirst(issue, ['DueDate', 'dueDate']);
   const closed = pickFirst(issue, ['ClosingDate', 'closingDate']);
 
-  // Classification objects often have Name/Color/Id
+  // Classification values are plain values or objects with Name/Color/Id
   const status = pickNamed(issue, ['Status', 'status']);
   const priority = pickNamed(issue, ['Priority', 'priority']);
   const type = pickNamed(issue, ['Type', 'type']);
   const phase = pickNamed(issue, ['ProjectPhase', 'projectPhase']);
   const zone = pickNamed(issue, ['ProjectZone', 'projectZone']);
 
+  // Missing fields render nothing, so skip them instead of showing "null"
+  const row = (label, value, opts) =>
+    value == null ? '' : renderKV(label, value, opts);
+
   // Arrays and other heavy stuff
-  const disciplines = pickFirst(issue, ['Disciplines', 'disciplines']);
-  const custom = pickFirst(issue, ['CustomAttributes', 'customAttributes']);
-  const comments = pickFirst(issue, ['Comments', 'comments']);
-  const attachments = pickFirst(issue, ['Attachments', 'attachments']);
-  const viewpoints = pickFirst(issue, ['Viewpoints', 'viewpoints']);
-  const history = pickFirst(issue, ['History', 'history']);
+  const heavyRow = (label, keys) => {
+    const key = findKey(issue, keys);
+    if (!key) return '';
+    return row(label, issue[key], { collapsible: true, path: `$.${key}` });
+  };
 
   const headerTitle = title ? escapeHtml(String(title)) : 'Issue';
   const headerBadge =
@@ -2730,68 +2751,68 @@ function renderIssueTemplate(issue) {
         <div class="chevron">Issue</div>
       </div>
       <div class="card-body">
-        ${renderKV('Id', id)}
-        ${renderKV('Number', number)}
-        ${renderKV('Title', title)}
-        ${renderKV('Status', status?.Name || status?.name)}
-        ${renderKV('Priority', priority?.Name || priority?.name)}
-        ${renderKV('Type', type?.Name || type?.name)}
+        ${row('Id', id)}
+        ${row('Number', number)}
+        ${row('Title', title)}
+        ${row('Status', status)}
+        ${row('Priority', priority)}
+        ${row('Type', type)}
       </div>
     </div>
 
     ${renderCollapsibleCard('Summary', true, [
-      renderKV('Description', desc, { rich: true }),
-      renderKV('Group', pickFirst(issue, ['Group', 'group'])),
-      renderKV(
+      row('Description', desc, { rich: true }),
+      row('Group', pickFirst(issue, ['Group', 'group'])),
+      row(
         'Creation Source',
         pickFirst(issue, ['CreationSource', 'creationSource']),
       ),
-      renderKV(
+      row(
         'Restricted',
         pickFirst(issue, ['IsRestricted', 'isRestricted']),
       ),
-      renderKV('Viewer URL', pickFirst(issue, ['ViewerUrl', 'viewerUrl']), {
+      row('Viewer URL', pickFirst(issue, ['ViewerUrl', 'viewerUrl']), {
         link: true,
       }),
     ])}
 
     ${renderCollapsibleCard('People', false, [
-      renderKV('Author', formatPerson(author)),
-      renderKV('Assigned To', formatPerson(assigned)),
-      renderKV('Last Modified By', formatPerson(lastModBy)),
+      row('Author', formatPerson(author)),
+      row('Assigned To', formatPerson(assigned)),
+      row('Last Modified By', formatPerson(lastModBy)),
     ])}
 
     ${renderCollapsibleCard('Dates', false, [
-      renderKV('Created', formatDateTime(created)),
-      renderKV('Last Modified', formatDateTime(modified)),
-      renderKV('Due', formatDateTime(due)),
-      renderKV('Closed', formatDateTime(closed)),
+      row('Created', formatDateTime(created)),
+      row('Last Modified', formatDateTime(modified)),
+      row('Due', formatDateTime(due)),
+      row('Closed', formatDateTime(closed)),
     ])}
 
     ${renderCollapsibleCard('Classification', false, [
-      renderKV('Disciplines', disciplines, { collapsible: true }),
-      renderKV('Phase', phase?.Name || phase?.name),
-      renderKV('Zone', zone?.Name || zone?.name),
+      heavyRow('Disciplines', ['Disciplines', 'disciplines']),
+      row('Phase', phase),
+      row('Zone', zone),
     ])}
 
     ${renderCollapsibleCard('Custom Attributes', false, [
-      renderKV('Custom Attributes', custom, { collapsible: true }),
+      heavyRow('Custom Attributes', ['CustomAttributes', 'customAttributes']),
     ])}
 
     ${renderCollapsibleCard('Comments', false, [
-      renderKV('Comments', comments, { collapsible: true }),
+      heavyRow('Comments', ['Comments', 'comments']),
     ])}
 
     ${renderCollapsibleCard('Attachments', false, [
-      renderKV('Attachments', attachments, { collapsible: true }),
+      heavyRow('Attachments', ['Attachments', 'attachments']),
     ])}
 
     ${renderCollapsibleCard('Viewpoints', false, [
-      renderKV('Viewpoints', viewpoints, { collapsible: true }),
+      heavyRow('Viewpoints', ['Viewpoints', 'viewpoints']),
     ])}
 
     ${renderCollapsibleCard('History', false, [
-      renderKV('History', history, { collapsible: true }),
+      heavyRow('History', ['History', 'history']),
     ])}
   `;
 }
@@ -2945,14 +2966,14 @@ function summarizeTopLevel(value) {
   } • Preview: ${preview}${more}`;
 }
 
-function buildHighValueFieldRows(value) {
+function buildHighValueFieldRows(value, basePath = '$') {
   // If it is an array of objects, try the first object as a "representative"
   if (Array.isArray(value)) {
-    const firstObj = value.find(
+    const first = value.findIndex(
       (x) => x && typeof x === 'object' && !Array.isArray(x),
     );
-    if (firstObj) return buildHighValueFieldRows(firstObj);
-    return [];
+    if (first === -1) return [];
+    return buildHighValueFieldRows(value[first], `${basePath}[${first}]`);
   }
 
   if (!value || typeof value !== 'object' || Array.isArray(value)) return [];
@@ -2998,18 +3019,23 @@ function buildHighValueFieldRows(value) {
   const rows = [];
 
   for (const c of candidates) {
-    const v = pickFirst(value, c.keys);
+    const key = findKey(value, c.keys);
+    const v = key ? value[key] : null;
     if (v == null) continue;
 
     // Keep it readable. If the value is a big object/array, render it collapsed.
     const isHeavy = typeof v === 'object';
     rows.push(
-      renderKV(c.label, v, { collapsible: isHeavy, link: c.label === 'URL' }),
+      renderKV(c.label, v, {
+        collapsible: isHeavy,
+        link: c.label === 'URL',
+        path: isHeavy ? `${basePath}.${key}` : undefined,
+      }),
     );
   }
 
   // Add one extra: "Owner-like" fields if present
-  const owner = pickFirst(value, [
+  const ownerKey = findKey(value, [
     'Owner',
     'owner',
     'Author',
@@ -3017,9 +3043,14 @@ function buildHighValueFieldRows(value) {
     'CreatedBy',
     'createdBy',
   ]);
+  const owner = ownerKey ? value[ownerKey] : null;
   if (owner != null) {
+    const isHeavy = typeof owner === 'object';
     rows.push(
-      renderKV('Owner-like', owner, { collapsible: typeof owner === 'object' }),
+      renderKV('Owner-like', owner, {
+        collapsible: isHeavy,
+        path: isHeavy ? `${basePath}.${ownerKey}` : undefined,
+      }),
     );
   }
 
@@ -3519,7 +3550,7 @@ function renderArrayAsList(arr, arrayPath) {
 
   const itemsHtml = arr
     .slice(0, showCount)
-    .map((item, idx) => renderArrayItem(arr, item, idx))
+    .map((item, idx) => renderArrayItem(arr, item, idx, arrayPath))
     .join('');
 
   // Important: build without template-literal indentation/newlines.
@@ -3535,7 +3566,9 @@ function renderArrayAsList(arr, arrayPath) {
   ].join('');
 }
 
-function renderArrayItem(parentArr, item, idx) {
+function renderArrayItem(parentArr, item, idx, arrayPath = '$') {
+  const itemPath = `${arrayPath}[${idx}]`;
+
   // Primitives: show as a single KV row
   if (item == null || typeof item !== 'object') {
     return [
@@ -3549,14 +3582,14 @@ function renderArrayItem(parentArr, item, idx) {
   if (Array.isArray(item)) {
     return [
       `<div class="array-item">`,
-      renderKV(`[${idx}]`, item, { collapsible: true }),
+      renderKV(`[${idx}]`, item, { collapsible: true, path: itemPath }),
       `</div>`,
     ].join('');
   }
 
   // Object item: collapsible block with a compact title
   const summary = buildItemSummary(item, idx);
-  const lazyAttr = deferBody(() => renderObjectAsKv(item, `$[${idx}]`));
+  const lazyAttr = deferBody(() => renderObjectAsKv(item, itemPath));
 
   // Important: add array-item-card so compact CSS applies.
   // Also build with join('') to avoid whitespace nodes.
@@ -4053,21 +4086,30 @@ function markSectionsWithHits() {
  * @param {string[]} keys
  */
 function pickFirst(obj, keys) {
-  if (!obj || typeof obj !== 'object') return null;
-  for (const k of keys) {
-    if (Object.prototype.hasOwnProperty.call(obj, k)) return obj[k];
-  }
-  return null;
+  const key = findKey(obj, keys);
+  return key === null ? null : obj[key];
 }
 
 /**
- * Pick "named" object like Status/Priority/Type with Name/Color/Id
+ * The first of `keys` that `obj` has, or null
  * @param {any} obj
  * @param {string[]} keys
  */
+function findKey(obj, keys) {
+  if (!obj || typeof obj !== 'object') return null;
+  return keys.find((k) => Object.prototype.hasOwnProperty.call(obj, k)) ?? null;
+}
+
+/**
+ * Pick the display value of a field like Status/Priority/Type, which is either
+ * a plain value or an object with Name/Color/Id
+ * @param {any} obj
+ * @param {string[]} keys
+ * @returns {any} null when there is nothing to show
+ */
 function pickNamed(obj, keys) {
   const v = pickFirst(obj, keys);
-  if (!v || typeof v !== 'object') return null;
+  if (v && typeof v === 'object') return v.Name ?? v.name ?? null;
   return v;
 }
 
