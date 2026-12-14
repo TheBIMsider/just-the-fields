@@ -13,6 +13,8 @@
       name="description"
       content="Just the Fields: Your JSON Detective — See what matters."
     />
+    <!-- Not deferred: the theme is set before the page is first drawn -->
+    <script src="theme-init.js"></script>
     <link rel="stylesheet" href="styles.css" />
 
     <!-- Prism themes (we toggle which one is active) -->
@@ -164,11 +166,9 @@
               </button>
             </div>
 
-            <div
-              id="globalSearchResults"
-              class="global-search-results"
-              aria-live="polite"
-            ></div>
+            <div id="globalSearchResults" class="global-search-results"></div>
+            <!-- Result count for screen readers; filled by app.js -->
+            <div id="globalSearchStatus" class="sr-only" role="status"></div>
           </div>
         </section>
 
@@ -185,6 +185,7 @@
             class="file-input"
             type="file"
             tabindex="-1"
+            aria-hidden="true"
             accept=".json,application/json"
             multiple
           />
@@ -217,9 +218,11 @@
           </button>
         </div>
 
-        <div id="fileList" class="file-list" aria-live="polite">
+        <div id="fileList" class="file-list">
           <!-- Populated by app.js -->
         </div>
+        <!-- File count for screen readers; filled by app.js -->
+        <div id="fileStatus" class="sr-only" role="status"></div>
       </section>
 
       <!-- Tab on the panel's edge; the triangle is drawn by styles.css -->
@@ -307,7 +310,7 @@
                   disabled
                   title="Jump to the entered row number."
                 >
-                  Go
+                  Jump
                 </button>
 
                 <button
