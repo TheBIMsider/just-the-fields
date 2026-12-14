@@ -1263,6 +1263,10 @@ function renderViewer() {
   if (els.modeSelect) {
     const userMode = state.viewModeByFileId?.[lf.id] || 'auto';
     els.modeSelect.value = userMode;
+
+    // Dataset mode reads a top-level array, so it cannot be chosen otherwise
+    const datasetOption = els.modeSelect.querySelector('option[value="dataset"]');
+    if (datasetOption) datasetOption.disabled = !Array.isArray(lf.json);
   }
 
   if (lf.error) {
