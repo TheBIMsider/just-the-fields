@@ -103,7 +103,25 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
 
 ## Running JTF locally
 
-Because browsers restrict file access when opening files directly, use a small local server.
+### Download and open the file
+
+To use JTF, you only need a browser. No server and nothing to install.
+
+1. Download **Source code (zip)** from the [latest release](https://github.com/TheBIMsider/just-the-fields/releases/latest)
+2. Unzip it
+3. Double-click `index.html`
+
+Templates and samples are in the `templates` and `samples` folders of the download. In a local copy, **Starter template** opens the file in a new tab instead of saving it.
+
+This is the best choice for personal or sensitive data:
+
+- The page comes from your own disk, so GitHub does not see your visit
+- The code only changes when you download it again (check the releases page for new versions)
+- Chrome only lets an extension read a page opened from disk if you turn on **Allow access to file URLs** for that extension. Leave it off, or check the settings of extensions you already have
+
+On the website or a local copy, a private window (InPrivate or Incognito) also keeps out extensions you have not allowed there.
+
+If you are changing the code, you can also run it from a small local server.
 
 ### Option A: VS Code Live Server
 

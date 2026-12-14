@@ -345,6 +345,11 @@ a.eyebrow,
   color: var(--muted);
 }
 
+/* A link in running text has to look like one */
+.tile p a {
+  text-decoration: underline;
+}
+
 .tile.big {
   padding: 18px;
 }

@@ -54,17 +54,20 @@
       </div>
     </header>
 
-    <main class="app">
+    <main class="app" spellcheck="false">
       <section id="leftPanel" class="left-panel" aria-label="Files">
         <div class="panel-header files-header">
           <div class="files-header-row files-header-top">
             <h2>Templates</h2>
 
             <div class="files-actions">
+              <!-- New tab: a copy opened from disk ignores "download" and would leave the app -->
               <a
                 class="btn"
                 href="templates/jtf-template-starter.json"
                 download="jtf-template-starter.json"
+                target="_blank"
+                rel="noopener"
                 title="Download a starter template you can edit and load later (.json or .jsonc)"
               >
                 Starter template
@@ -99,7 +102,7 @@
                 title="Choose a template to control the layout. Auto picks the best match per record in Records mode, and one for the whole file in Table mode."
               >
                 <span class="sr-only">Template</span>
-                <select id="templateSelect" disabled>
+                <select id="templateSelect" translate="no" disabled>
                   <option value="">None</option>
                 </select>
               </label>
@@ -120,7 +123,7 @@
           <div class="files-subtitle">Templates apply in Records and Table mode.</div>
 
           <!-- Templates from the last upload that did not load -->
-          <div id="templateErrors" class="upload-errors" role="alert" hidden>
+          <div id="templateErrors" translate="no" class="upload-errors" role="alert" hidden>
             <ul id="templateErrorList"></ul>
             <button id="dismissTemplateErrorsBtn" class="mini-btn" type="button">
               Dismiss
@@ -166,7 +169,7 @@
               </button>
             </div>
 
-            <div id="globalSearchResults" class="global-search-results"></div>
+            <div id="globalSearchResults" translate="no" class="global-search-results"></div>
             <!-- Result count for screen readers; filled by app.js -->
             <div id="globalSearchStatus" class="sr-only" role="status"></div>
           </div>
@@ -200,7 +203,7 @@
         </div>
 
         <!-- Files from the last selection or drop that were skipped -->
-        <div id="fileErrors" class="upload-errors" role="alert" hidden>
+        <div id="fileErrors" translate="no" class="upload-errors" role="alert" hidden>
           <ul id="fileErrorList"></ul>
           <button id="dismissFileErrorsBtn" class="mini-btn" type="button">
             Dismiss
@@ -218,7 +221,7 @@
           </button>
         </div>
 
-        <div id="fileList" class="file-list">
+        <div id="fileList" translate="no" class="file-list">
           <!-- Populated by app.js -->
         </div>
         <!-- File count for screen readers; filled by app.js -->
@@ -239,8 +242,8 @@
       <section class="right-panel" aria-label="Viewer">
         <div class="viewer-toolbar">
           <div class="toolbar-left">
-            <h2 id="viewerTitle" class="viewer-title">No file selected</h2>
-            <div id="viewerMeta" class="viewer-meta"></div>
+            <h2 id="viewerTitle" translate="no" class="viewer-title">No file selected</h2>
+            <div id="viewerMeta" translate="no" class="viewer-meta"></div>
           </div>
 
           <div class="toolbar-right">
@@ -265,7 +268,7 @@
               title="Choose which record you are viewing. Applies in Records mode only."
             >
               <span class="record-label">Record</span>
-              <select id="recordSelect" disabled>
+              <select id="recordSelect" translate="no" disabled>
                 <option value="0">1</option>
               </select>
             </label>
@@ -370,7 +373,7 @@
           </div>
         </div>
 
-        <div id="viewer" class="viewer">
+        <div id="viewer" translate="no" class="viewer">
           <div class="empty-state">
             Drop a JSON file on the left to start snooping. 🕵️
             <div class="empty-state-sub">

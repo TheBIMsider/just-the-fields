@@ -240,8 +240,21 @@ function highlightJsonIn(root) {
   }
 }
 
+/**
+ * A value as text. A loaded object with its own "toString" or "valueOf" key
+ * cannot be converted by String(), so it gets the text other objects get.
+ * @param {any} value
+ */
+function toText(value) {
+  try {
+    return String(value);
+  } catch {
+    return '[object Object]';
+  }
+}
+
 function escapeHtml(str) {
-  return String(str)
+  return toText(str)
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')
     .replaceAll('>', '&gt;')
@@ -254,7 +267,7 @@ function escapeHtml(str) {
  * Used for labels, badges, and compact previews.
  */
 function safeOneLine(s, maxLen) {
-  const str = String(s == null ? '' : s)
+  const str = toText(s == null ? '' : s)
     .replace(/\s+/g, ' ')
     .trim();
   if (!str) return '';
@@ -1298,42 +1311,38 @@ function findFirstHit(obj, needleLower) {
     return str.length > max ? str.slice(0, max - 1) + '…' : str;
   }
 
-  function walk(v, path) {
-    if (v == null) return null;
+  // A list of values still to read instead of recursion, which very deeply
+  // nested data would overflow. Children go on in reverse to be read in order.
+  const pending = [[obj, '']];
+
+  while (pending.length) {
+    const [v, path] = pending.pop();
+    if (v == null) continue;
 
     const t = typeof v;
 
     if (t === 'string') {
-      const s = v.toLowerCase();
-      if (s.includes(needleLower)) return { path, preview: clip(v) };
-      return null;
-    }
-
-    if (t === 'number' || t === 'boolean') {
-      const s = String(v).toLowerCase();
-      if (s.includes(needleLower)) return { path, preview: String(v) };
-      return null;
-    }
-
-    if (Array.isArray(v)) {
-      for (let i = 0; i < v.length; i++) {
-        const hit = walk(v[i], `${path}[${i}]`);
-        if (hit) return hit;
+      if (v.toLowerCase().includes(needleLower)) {
+        return { path, preview: clip(v) };
       }
-      return null;
-    }
-
-    if (t === 'object') {
-      for (const k of Object.keys(v)) {
-        const hit = walk(v[k], path ? `${path}.${k}` : k);
-        if (hit) return hit;
+    } else if (t === 'number' || t === 'boolean') {
+      if (String(v).toLowerCase().includes(needleLower)) {
+        return { path, preview: String(v) };
+      }
+    } else if (Array.isArray(v)) {
+      for (let i = v.length - 1; i >= 0; i--) {
+        pending.push([v[i], `${path}[${i}]`]);
+      }
+    } else if (t === 'object') {
+      const keys = Object.keys(v);
+      for (let i = keys.length - 1; i >= 0; i--) {
+        const k = keys[i];
+        pending.push([v[k], path ? `${path}.${k}` : k]);
       }
     }
-
-    return null;
   }
 
-  return walk(obj, '');
+  return null;
 }
 
 /**
@@ -1779,7 +1788,7 @@ function rowMatchesFilter(row, filter) {
     pickFirst(row, ['Type', 'type']),
   ]
     .filter((v) => v != null)
-    .map((v) => String(v).toLowerCase());
+    .map((v) => toText(v).toLowerCase());
 
   if (candidates.some((t) => t.includes(f))) return true;
 
@@ -2140,7 +2149,7 @@ function pickStatusLike(obj) {
   if (typeof v === 'string' && v.trim()) return v.trim();
   if (v && typeof v === 'object') {
     const n = pickFirstPrimitive(v, ['Name', 'name', 'Label', 'label']);
-    if (n != null) return String(n).trim();
+    if (n != null) return toText(n).trim();
   }
   return null;
 }
@@ -2183,7 +2192,7 @@ function buildGenericIdentityLabel(obj, base) {
   const seen = new Set();
   const out = [];
   for (const b of bits) {
-    const t = String(b || '').trim();
+    const t = toText(b || '').trim();
     if (!t) continue;
     if (seen.has(t)) continue;
     seen.add(t);
@@ -2279,7 +2288,7 @@ function buildTemplateRecordLabel(tpl, record, index) {
   for (const f of fields) {
     if (!f || typeof f !== 'object') continue;
 
-    const path = String(f.path || '').trim();
+    const path = toText(f.path || '').trim();
     if (!path) continue;
 
     const raw = getValueAtPath(record, path);
@@ -2289,7 +2298,7 @@ function buildTemplateRecordLabel(tpl, record, index) {
     const t = typeof raw;
     if (t !== 'string' && t !== 'number' && t !== 'boolean') continue;
 
-    let text = String(raw).trim();
+    let text = toText(raw).trim();
     if (!text) continue;
 
     // Optional: show only the last N characters (useful for VINs, GUIDs, long ids)
@@ -2385,6 +2394,21 @@ function getValueAtPath(obj, path) {
 const lazyBuilders = new Map();
 let nextLazyId = 0;
 
+// Each level of open panels makes the page slower to lay out and search
+const MAX_NEST_LEVELS = 100;
+const NEST_BODY_SELECTOR = '[data-collapsible-body], [data-value-body]';
+
+/** How many panel bodies an element sits inside. */
+function nestingLevel(el) {
+  let level = 0;
+  let body = el.parentElement?.closest(NEST_BODY_SELECTOR);
+  while (body) {
+    level++;
+    body = body.parentElement?.closest(NEST_BODY_SELECTOR);
+  }
+  return level;
+}
+
 /**
  * Register a body to build later.
  * @param {() => string} buildHtml
@@ -2409,7 +2433,10 @@ function buildLazy(el) {
   lazyBuilders.delete(id);
   if (!buildHtml) return;
 
-  el.innerHTML = buildHtml();
+  el.innerHTML =
+    nestingLevel(el) < MAX_NEST_LEVELS
+      ? buildHtml()
+      : `<div class="empty-state">Nested more than ${MAX_NEST_LEVELS} levels deep. Turn on Raw JSON to see the rest.</div>`;
   wireViewerInteractions(el);
 }
 
@@ -2479,7 +2506,7 @@ function chipNames(value) {
 
         // Prefer explicit contact object when present
         if (x.contact?.fullName && x.contact?.email) {
-          return `${x.contact.fullName} <${x.contact.email}>`;
+          return `${toText(x.contact.fullName)} <${toText(x.contact.email)}>`;
         }
 
         // Generic name + email (covers Workflow 'to' objects)
@@ -2497,9 +2524,9 @@ function chipNames(value) {
         const email =
           x.email ?? x.Email ?? x.mail ?? x.Mail ?? x.contact?.email ?? null;
 
-        if (name && email) return `${name} <${email}>`;
-        if (name) return String(name);
-        if (email) return `<${email}>`;
+        if (name && email) return `${toText(name)} <${toText(email)}>`;
+        if (name) return toText(name);
+        if (email) return `<${toText(email)}>`;
 
         return null;
       }
@@ -2507,7 +2534,7 @@ function chipNames(value) {
       return null;
     })
     .filter(Boolean)
-    .map((s) => safeOneLine(String(s), 80))
+    .map((s) => safeOneLine(toText(s), 80))
     .filter(Boolean);
 }
 
@@ -2545,9 +2572,9 @@ function decodeEntities(value) {
 function renderTemplateField(record, field, basePath = '$') {
   if (field.hidden === true) return '';
 
-  const path = String(field.path || '').trim();
-  const label = String(field.label || '').trim();
-  const format = String(field.format || 'text')
+  const path = toText(field.path || '').trim();
+  const label = toText(field.label || '').trim();
+  const format = toText(field.format || 'text')
     .trim()
     .toLowerCase();
 
@@ -2579,7 +2606,7 @@ function renderTemplateField(record, field, basePath = '$') {
     if (!rows.length) return '';
 
     const html = rows
-      .map((r) => `<div>${escapeHtml(String(r))}</div>`)
+      .map((r) => `<div>${escapeHtml(toText(r))}</div>`)
       .join('');
 
     return renderKVHtml('Changes', html, { path: fullPath });
@@ -2622,7 +2649,7 @@ function renderTemplateField(record, field, basePath = '$') {
   }
 
   if (format === 'badge') {
-    const badgeText = value == null ? '' : safeOneLine(String(value), 60) || '';
+    const badgeText = value == null ? '' : safeOneLine(toText(value), 60) || '';
     if (!badgeText) return '';
 
     const styleClass = badgeClasses(field, badgeText);
@@ -2703,13 +2730,13 @@ function countTemplateFieldHits(template, record) {
     const fields = Array.isArray(sec.fields) ? sec.fields : [];
     for (const f of fields) {
       if (!f || typeof f !== 'object' || f.hidden === true) continue;
-      const p = String(f.path || '').trim();
+      const p = toText(f.path || '').trim();
       if (!p) continue;
 
       const v = getValueAtPath(record, p);
       if (v === undefined) continue;
 
-      const fmt = String(f.format || 'text')
+      const fmt = toText(f.format || 'text')
         .trim()
         .toLowerCase();
       if (fmt === 'kvlist') {
@@ -2778,7 +2805,7 @@ function renderTemplateRecordView(template, record) {
   }
 
   const sections = template.layout.map((sec, i) => {
-    const title = String(sec.section || '').trim() || `Section ${i + 1}`;
+    const title = toText(sec.section || '').trim() || `Section ${i + 1}`;
     const fields = Array.isArray(sec.fields) ? sec.fields : [];
 
     const buildBodyParts = () =>
@@ -2884,10 +2911,10 @@ function renderIssueTemplate(issue) {
     return row(label, issue[key], { collapsible: true, path: `$.${key}` });
   };
 
-  const headerTitle = title ? escapeHtml(String(title)) : 'Issue';
+  const headerTitle = title ? escapeHtml(toText(title)) : 'Issue';
   const headerBadge =
     number != null
-      ? `<span class="badge">#${escapeHtml(String(number))}</span>`
+      ? `<span class="badge">#${escapeHtml(toText(number))}</span>`
       : '';
 
   return `
@@ -3317,11 +3344,11 @@ function renderKvListValue(arrValue, cfg) {
   if (!Array.isArray(arrValue) || arrValue.length === 0) return '';
 
   const c = cfg || {};
-  const itemKeyPath = String(c.itemKeyPath || 'Name').trim() || 'Name';
+  const itemKeyPath = toText(c.itemKeyPath || 'Name').trim() || 'Name';
 
   const valuePaths =
     Array.isArray(c.valuePaths) && c.valuePaths.length
-      ? c.valuePaths.map((p) => String(p || '').trim()).filter(Boolean)
+      ? c.valuePaths.map((p) => toText(p || '').trim()).filter(Boolean)
       : ['TextValue', 'PredefinedValues.Name', 'PredefinedValues[0].Name'];
 
   const maxItems = Number.isFinite(c.maxItems)
@@ -3340,7 +3367,7 @@ function renderKvListValue(arrValue, cfg) {
     if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
 
     const kRaw = getValueAtPath(item, itemKeyPath);
-    const key = kRaw == null ? '' : String(kRaw).trim();
+    const key = kRaw == null ? '' : toText(kRaw).trim();
     if (!key) continue;
 
     let val = null;
@@ -3353,7 +3380,7 @@ function renderKvListValue(arrValue, cfg) {
         const names = v
           .map((x) => (x && typeof x === 'object' ? (x.Name ?? x.name) : x))
           .filter((x) => x != null)
-          .map((x) => String(x).trim())
+          .map((x) => toText(x).trim())
           .filter(Boolean);
 
         if (names.length) {
@@ -3363,18 +3390,18 @@ function renderKvListValue(arrValue, cfg) {
         continue;
       }
 
-      if (v != null && String(v).trim() !== '') {
+      if (v != null && toText(v).trim() !== '') {
         val = v;
         break;
       }
     }
 
     const finalText =
-      val == null || String(val).trim() === ''
+      val == null || toText(val).trim() === ''
         ? showEmpty
           ? emptyText
           : ''
-        : String(val);
+        : toText(val);
 
     if (!finalText) continue;
 
@@ -3787,7 +3814,7 @@ function buildItemSummary(obj, idx) {
   const wfPurpose = obj?.purpose?.name;
   const wfTitle =
     wfAction && wfPurpose
-      ? `${wfAction} - ${wfPurpose}`
+      ? `${toText(wfAction)} - ${toText(wfPurpose)}`
       : wfAction || wfPurpose || null;
   const wfDate = obj?.actionDate;
 
@@ -3806,15 +3833,15 @@ function buildItemSummary(obj, idx) {
   ) {
     const fn = obj.Author.FirstName || '';
     const ln = obj.Author.LastName || '';
-    const who = `${fn} ${ln}`.trim() || obj.Author.Email || 'History';
+    const who = `${toText(fn)} ${toText(ln)}`.trim() || obj.Author.Email || 'History';
     const when = formatDateTime(obj.CreationDate) || '';
-    const what = String(obj.ChangeType || '').trim();
+    const what = toText(obj.ChangeType || '').trim();
 
     if (who) bits.push(who);
     if (when) bits.push(when);
     if (what) bits.push(what);
 
-    return bits.join(' • ');
+    return bits.map(toText).join(' • ');
   }
 
   // Issue comments: show author + date instead of generic object preview
@@ -3826,21 +3853,21 @@ function buildItemSummary(obj, idx) {
   ) {
     const fn = obj.Author.FirstName || '';
     const ln = obj.Author.LastName || '';
-    const who = `${fn} ${ln}`.trim() || obj.Author.Email || 'Comment';
+    const who = `${toText(fn)} ${toText(ln)}`.trim() || obj.Author.Email || 'Comment';
 
     const when = formatDateTime(obj.CreationDate);
 
     bits.push(who);
     if (when) bits.push(when);
 
-    return bits.join(' • ');
+    return bits.map(toText).join(' • ');
   }
 
   // Workflow actions: show a human title and date, not the internal Id
   if (wfDate && wfTitle) {
     bits.shift(); // Workflow actions show no [idx]
 
-    const t = String(wfTitle).trim();
+    const t = toText(wfTitle).trim();
     if (t) bits.push(t.length > 60 ? `${t.slice(0, 60)}…` : t);
 
     const d = formatDateTime(wfDate);
@@ -3856,7 +3883,7 @@ function buildItemSummary(obj, idx) {
 
     if (isEvent) {
       // 1) Type
-      const t = String(obj.type).trim();
+      const t = toText(obj.type).trim();
       if (t) bits.push(t);
 
       // 2) Who
@@ -3871,7 +3898,7 @@ function buildItemSummary(obj, idx) {
         obj.actor?.email ||
         obj.user?.email ||
         null;
-      if (who) bits.push(String(who));
+      if (who) bits.push(toText(who));
 
       // 3) Best “detail” from data payload
       const d = obj.data || {};
@@ -3885,7 +3912,7 @@ function buildItemSummary(obj, idx) {
         d.number ||
         null;
       if (detail) {
-        const s = String(detail).trim();
+        const s = toText(detail).trim();
         if (s) bits.push(s.length > 60 ? `${s.slice(0, 60)}…` : s);
       }
 
@@ -3894,7 +3921,7 @@ function buildItemSummary(obj, idx) {
       if (when) bits.push(when);
     } else {
       // Normal objects
-      if (num != null) bits.push(`#${String(num)}`);
+      if (num != null) bits.push(`#${toText(num)}`);
 
       if (title && typeof title === 'string' && title.trim()) {
         const t = title.trim();
@@ -3902,7 +3929,7 @@ function buildItemSummary(obj, idx) {
       }
 
       // Only show Id if we have nothing better
-      if (id != null && bits.length === 1) bits.push(`Id ${String(id)}`);
+      if (id != null && bits.length === 1) bits.push(`Id ${toText(id)}`);
     }
   }
 
@@ -3919,7 +3946,7 @@ function buildItemSummary(obj, idx) {
     bits.push(`Object (${Object.keys(obj).length} keys)`);
   }
 
-  return bits.join(' • ');
+  return bits.map(toText).join(' • ');
 }
 
 /**
@@ -4313,12 +4340,12 @@ function pickPerson(obj, keys) {
 
 function formatPerson(p) {
   if (!p) return '';
-  const name = `${p.firstName || ''} ${p.lastName || ''}`.trim();
-  if (name && p.email) return `${name} <${p.email}>`;
+  const name = `${toText(p.firstName || '')} ${toText(p.lastName || '')}`.trim();
+  if (name && p.email) return `${name} <${toText(p.email)}>`;
   if (name) return name;
   if (p.email) return p.email;
   if (p.userName) return p.userName;
-  if (p.id != null) return `Id ${p.id}`;
+  if (p.id != null) return `Id ${toText(p.id)}`;
   return '';
 }
 
@@ -4327,7 +4354,7 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
 function formatDateTime(value) {
   if (!value) return '';
-  if (typeof value !== 'string') return String(value);
+  if (typeof value !== 'string') return toText(value);
 
   // Handles "2023-01-05T23:21:29.59" and ISO-like strings
   const d = new Date(value);
@@ -4519,7 +4546,7 @@ function tableChipsHtml(names) {
 function templateTableColumn(field) {
   const path = field.path.trim();
   const label = field.label.trim();
-  const format = String(field.format || 'text')
+  const format = toText(field.format || 'text')
     .trim()
     .toLowerCase();
   const read = (record) => getValueAtPath(record, path);
@@ -4594,7 +4621,7 @@ function templateTableColumns(tpl) {
     tpl.layout
       .flatMap((section) => section.fields)
       .filter((f) => {
-        const format = String(f.format || '')
+        const format = toText(f.format || '')
           .trim()
           .toLowerCase();
         const hasSubFields = Array.isArray(f.fields) && f.fields.length;
@@ -5219,7 +5246,7 @@ async function addTemplateFiles(files) {
       const id = `tpl_${Date.now()}_${Math.random().toString(16).slice(2)}`;
       state.templates.push({
         id,
-        name: String(parsed.templateName),
+        name: toText(parsed.templateName),
         rawText: raw,
         template: parsed,
         sourceFileName: f.name,
@@ -5446,11 +5473,11 @@ function templateMatchesRecord(tpl, record) {
     m.typeValue != null
   ) {
     const field = m.typeField.trim();
-    const expected = String(m.typeValue).trim();
+    const expected = toText(m.typeValue).trim();
     const actual = getValueAtPath(record, field);
 
     if (actual == null) return false;
-    if (String(actual).trim() !== expected) return false;
+    if (toText(actual).trim() !== expected) return false;
   }
 
   return true;
