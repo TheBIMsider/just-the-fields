@@ -273,6 +273,30 @@
               </select>
             </label>
 
+            <label
+              class="search-wrap search-group record-filter"
+              id="recordFilterGroup"
+              for="recordFilter"
+              title="Narrow the Record list to the records that contain this text. Searches every record in this file."
+            >
+              <span class="search-tag">All records</span>
+
+              <input
+                id="recordFilter"
+                type="search"
+                placeholder="Find records…"
+                autocomplete="off"
+                disabled
+              />
+            </label>
+
+            <!-- Count for the all-records filter; filled by app.js -->
+            <span
+              id="recordFilterStatus"
+              class="search-status"
+              aria-live="polite"
+            ></span>
+
             <div id="datasetBar" class="dataset-bar" hidden>
               <div class="dataset-title">Dataset</div>
 

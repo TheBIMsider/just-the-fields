@@ -888,6 +888,11 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
   font-size: 13px;
 }
 
+/* Narrower than the record search, which sits beside it */
+.record-filter input {
+  width: min(180px, 30vw);
+}
+
 .search-status {
   color: var(--muted);
   font-size: 12px;
