@@ -350,7 +350,7 @@ function writeThemePreference(theme) {
   }
 }
 
-const RECORD_SEARCH_PLACEHOLDER = 'Search fields and values…';
+const RECORD_SEARCH_PLACEHOLDER = 'Search this record…';
 const DATASET_SEARCH_PLACEHOLDER =
   'Dataset: use the filter box above (templates do not apply)';
 
@@ -4105,7 +4105,7 @@ function showMatchCount(includeCollapsed) {
   const skipped =
     !includeCollapsed && els.viewer.querySelector('[data-open="false"]');
   els.searchStatus.textContent = skipped
-    ? 'No matches in open sections'
+    ? 'No matches in open sections. Tick Include collapsed to search everything.'
     : 'No matches';
 }
 
