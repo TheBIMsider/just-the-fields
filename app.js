@@ -350,7 +350,7 @@ function writeThemePreference(theme) {
   }
 }
 
-const RECORD_SEARCH_PLACEHOLDER = 'Search fields and values…';
+const RECORD_SEARCH_PLACEHOLDER = 'Search this record…';
 const DATASET_SEARCH_PLACEHOLDER =
   'Dataset: use the filter box above (templates do not apply)';
 
