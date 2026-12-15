@@ -1184,6 +1184,8 @@ function onGlobalHitActivate(el) {
     state.selectedRecordIndexByFileId[fileId] = Number.isFinite(recordIndex)
       ? recordIndex
       : 0;
+    // The record must be in the dropdown, so no filter may leave it out
+    state.recordFilterByFileId[fileId] = '';
 
     // The clicked record wins over a jump not yet carried over
     const dsEntry = state.datasetUiByFileId[fileId];
@@ -1538,6 +1540,7 @@ function renderViewer() {
           0,
           records.length - 1,
         );
+        state.recordFilterByFileId[lf.id] = '';
         dsEntry.carryToRecords = false;
       }
 
@@ -4879,6 +4882,8 @@ function renderTable(records, shown, pageRows, ui) {
 function openTableRecord(fileId, index) {
   state.viewModeByFileId[fileId] = 'records';
   state.selectedRecordIndexByFileId[fileId] = index;
+  // The record must be in the dropdown, so no filter may leave it out
+  state.recordFilterByFileId[fileId] = '';
 
   // The picked record wins over a dataset jump not yet carried over
   const dsEntry = state.datasetUiByFileId[fileId];
