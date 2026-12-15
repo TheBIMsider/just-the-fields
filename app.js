@@ -4105,7 +4105,7 @@ function showMatchCount(includeCollapsed) {
   const skipped =
     !includeCollapsed && els.viewer.querySelector('[data-open="false"]');
   els.searchStatus.textContent = skipped
-    ? 'No matches in open sections'
+    ? 'No matches in open sections. Tick Include collapsed to search everything.'
     : 'No matches';
 }
 
