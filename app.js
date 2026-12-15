@@ -86,6 +86,9 @@ const els = {
   modeSelect: document.getElementById('modeSelect'),
   recordSelect: document.getElementById('recordSelect'),
   recordPicker: document.getElementById('recordPicker'),
+  recordFilter: document.getElementById('recordFilter'),
+  recordFilterGroup: document.getElementById('recordFilterGroup'),
+  recordFilterStatus: document.getElementById('recordFilterStatus'),
   pathLabel: document.getElementById('pathLabel'),
   searchInput: document.getElementById('searchInput'),
   recordSearchGroup: document.getElementById('recordSearchGroup'),
@@ -137,6 +140,7 @@ const NO_FILE_HTML = document.getElementById('viewer').innerHTML;
   - files: loaded JSON files (each with extracted records + metadata)
   - activeFileId: which file is currently selected
   - selectedRecordIndexByFileId: record dropdown selection per file (Records mode)
+  - recordFilterByFileId: "All records" filter text per file (Records mode)
   - viewModeByFileId: per-file mode override (auto | dataset | records | table)
   - tableUiByFileId: page, sort, filter and column choices per file (Table mode)
   - templates + activeTemplateId: uploaded templates and current selection (None | Auto | explicit)
@@ -151,6 +155,10 @@ const state = {
   // Per-file selected record index (for multi-record files)
   /** @type {Record<number, number>} */
   selectedRecordIndexByFileId: {},
+
+  // Per-file text that narrows the record dropdown (Records mode)
+  /** @type {Record<number, string>} */
+  recordFilterByFileId: {},
 
   // Per-file viewer mode override: 'auto' | 'dataset' | 'records' | 'table'
   /** @type {Record<number, 'auto'|'dataset'|'records'|'table'>} */
@@ -410,6 +418,17 @@ function init() {
     state.showRaw = els.rawToggle.checked;
     renderViewer();
   });
+
+  // The all-records filter changes which records the dropdown lists, so the
+  // viewer is redrawn. It reads the box when it runs, so a pause in typing is
+  // enough and a file switched in the meantime is not filtered by mistake.
+  const applyRecordFilterDebounced = makeDebouncedInputHandler(() => {
+    const lf = getActiveFile();
+    if (!lf) return;
+    state.recordFilterByFileId[lf.id] = els.recordFilter.value.trim();
+    renderViewer();
+  }, 200);
+  els.recordFilter.addEventListener('input', applyRecordFilterDebounced);
 
   // Record search only moves the highlights, so open sections stay open. The
   // query is set at once, so a search still waiting when the viewer is redrawn
@@ -834,6 +853,7 @@ function applyViewerMode(datasetMode, tableMode = false) {
     els.includeCollapsedLabel.hidden = noRecordSearch;
   }
   if (els.recordPicker) els.recordPicker.hidden = noRecordSearch;
+  if (els.recordFilterGroup) els.recordFilterGroup.hidden = noRecordSearch;
   if (els.pathLabel) els.pathLabel.hidden = tableMode;
   if (els.datasetBar) els.datasetBar.hidden = !datasetMode;
   [
@@ -875,6 +895,7 @@ function clearAll() {
   state.files = [];
   state.activeFileId = null;
   state.selectedRecordIndexByFileId = {};
+  state.recordFilterByFileId = {};
   state.viewModeByFileId = {};
   state.datasetUiByFileId = {};
   state.tableUiByFileId = {};
@@ -898,6 +919,7 @@ function clearAll() {
   els.pathToggle.checked = false;
   els.rawToggle.checked = false;
   els.searchInput.value = '';
+  els.recordFilter.value = '';
   if (els.modeSelect) els.modeSelect.value = 'auto';
   // Dataset view relabels the record search
   els.searchInput.placeholder = RECORD_SEARCH_PLACEHOLDER;
@@ -1346,10 +1368,26 @@ function findFirstHit(obj, needleLower) {
 }
 
 /**
+ * Positions of the records that have a value containing the text, in order.
+ * Reads values only, like Global search, so the two agree.
+ * @param {any[]} records
+ * @param {string} needleLower
+ * @returns {number[]}
+ */
+function findMatchingRecordIndexes(records, needleLower) {
+  const found = [];
+  records.forEach((rec, i) => {
+    if (findFirstHit(rec, needleLower)) found.push(i);
+  });
+  return found;
+}
+
+/**
  * What the multi-record dropdown was built from, or null when it lists
- * something else. Labels depend on the file and the templates, and building
- * them takes a while for a file with many records.
- * @type {{ file: LoadedFile, templateId: string|null, templateCount: number } | null}
+ * something else. Labels depend on the file, the templates and the
+ * all-records filter, and building them takes a while for a file with many
+ * records.
+ * @type {{ file: LoadedFile, templateId: string|null, templateCount: number, filter: string } | null}
  */
 let recordOptionsSource = null;
 
@@ -1442,6 +1480,10 @@ function renderViewer() {
   els.pathToggle.disabled = state.showRaw;
   if (els.modeSelect) els.modeSelect.disabled = state.showRaw;
 
+  // Only the multi-record branch below turns the all-records filter on
+  els.recordFilter.disabled = true;
+  els.recordFilterStatus.textContent = '';
+
   // If raw toggle is on, always show raw (even if parse failed).
   if (state.showRaw) {
     els.recordSelect.disabled = true;
@@ -1503,8 +1545,31 @@ function renderViewer() {
       els.recordSelect.disabled = !hasMany;
 
       if (hasMany) {
+        // The all-records filter narrows the list. With no text, or no match,
+        // every record is listed.
+        const filterText = state.recordFilterByFileId[lf.id] || '';
+        const filterNeedle = filterText.toLowerCase();
+        const matches = filterNeedle
+          ? findMatchingRecordIndexes(records, filterNeedle)
+          : [];
+        const listed = matches.length ? matches : records.map((_, i) => i);
+
+        els.recordFilter.disabled = false;
+        if (els.recordFilter.value.trim() !== filterText) {
+          els.recordFilter.value = filterText;
+        }
+        if (!filterNeedle) {
+          els.recordFilterStatus.textContent = '';
+        } else if (matches.length) {
+          els.recordFilterStatus.textContent = `${matches.length} of ${records.length} records`;
+        } else {
+          els.recordFilterStatus.textContent = 'No records match';
+        }
+
         const currentIdx = state.selectedRecordIndexByFileId[lf.id] ?? 0;
-        const safeIdx = clamp(currentIdx, 0, records.length - 1);
+        let safeIdx = clamp(currentIdx, 0, records.length - 1);
+        // A record the filter leaves out cannot stay selected
+        if (!listed.includes(safeIdx)) safeIdx = listed[0];
         state.selectedRecordIndexByFileId[lf.id] = safeIdx;
 
         // The file is compared as an object, since ids restart after Clear
@@ -1514,11 +1579,14 @@ function renderViewer() {
         if (
           built?.file !== lf ||
           built.templateId !== state.activeTemplateId ||
-          built.templateCount !== state.templates.length
+          built.templateCount !== state.templates.length ||
+          built.filter !== filterNeedle
         ) {
-          // Multi-record labels: template-aware + match-aware
-          els.recordSelect.innerHTML = records
-            .map((rec, i) => {
+          // Multi-record labels: template-aware + match-aware. Each keeps its
+          // number in the whole file, not its place in the filtered list.
+          els.recordSelect.innerHTML = listed
+            .map((i) => {
+              const rec = records[i];
               const resolved = getTemplateForRecord(rec);
               const tplForThisRecord = resolved ? resolved.templateObj : null;
 
@@ -1536,6 +1604,7 @@ function renderViewer() {
             file: lf,
             templateId: state.activeTemplateId,
             templateCount: state.templates.length,
+            filter: filterNeedle,
           };
         }
 
@@ -1554,6 +1623,7 @@ function renderViewer() {
           tplForThisRecord,
         );
 
+        els.recordFilter.value = '';
         els.recordSelect.innerHTML = `<option value="0">${escapeHtml(
           label,
         )}</option>`;
@@ -1562,6 +1632,7 @@ function renderViewer() {
     }
   } else {
     els.recordSelect.disabled = true;
+    els.recordFilter.value = '';
     els.recordSelect.innerHTML = `<option value="0">Record 1</option>`;
     recordOptionsSource = null;
   }
