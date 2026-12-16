@@ -48,6 +48,10 @@ A template contains:
 
 If a path does not exist, it is skipped. Nothing crashes.
 
+### The complete starter template
+
+[View the starter template](../templates/jtf-template-starter.json) to see these parts together in one file, before you download it.
+
 ## 4) Paths: how JTF finds your values
 
 Paths are dot-separated:
