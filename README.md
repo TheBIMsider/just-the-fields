@@ -184,7 +184,9 @@ You can override the mode at any time.
 Viewer search highlights matches in the record you are looking at and keeps your open sections open.
 
 - With **Include collapsed** off, it finds only what is on screen
-- With **Include collapsed** on, it also searches everything inside collapsed sections
+- With **Include collapsed** on, it also searches everything inside collapsed sections, and opens the ones that hold a match
+
+Every search and filter box takes several terms separated by commas, for example `open, high`. **Or** finds any of the terms and **And** needs all of them, in any fields of the same record or row. In the record you are looking at, **And** highlights nothing unless every term is found. A comma itself cannot be searched for. While the **This record** box is empty, the text in **All records** is highlighted in the record on screen.
 
 **Raw JSON** shows the file as loaded. Syntax highlighting is turned off for files over 500 KB, so large files stay usable.
 
