@@ -464,7 +464,9 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 .global-search-actions {
   margin-top: 8px;
   display: flex;
-  justify-content: flex-end;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
 }
 
 .global-search-results {
@@ -890,7 +892,35 @@ html[data-theme='dark'] .files-actions::-webkit-scrollbar-thumb {
 
 /* Narrower than the record search, which sits beside it */
 .record-filter input {
-  width: min(180px, 30vw);
+  width: min(220px, 30vw);
+}
+
+/* The And/Or choice for searches with several terms */
+.match-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 13px;
+  color: var(--muted);
+  user-select: none;
+}
+
+.match-mode label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.match-mode input {
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.match-mode:disabled {
+  opacity: 0.45;
 }
 
 .search-status {

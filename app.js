@@ -129,6 +129,10 @@ const els = {
   fileStatus: document.getElementById('fileStatus'),
   globalSearchAction: document.getElementById('globalSearchAction'),
   globalSearchClearBtn: document.getElementById('globalSearchClearBtn'),
+
+  // The two copies of the And/Or toggle (viewer toolbar and Global search)
+  matchModeViewer: document.getElementById('matchModeViewer'),
+  matchModeGlobal: document.getElementById('matchModeGlobal'),
 };
 
 // The "no file loaded" message is written once, in index.html. It is kept here
@@ -144,7 +148,7 @@ const NO_FILE_HTML = document.getElementById('viewer').innerHTML;
   - viewModeByFileId: per-file mode override (auto | dataset | records | table)
   - tableUiByFileId: page, sort, filter and column choices per file (Table mode)
   - templates + activeTemplateId: uploaded templates and current selection (None | Auto | explicit)
-  - UI toggles: theme, showPaths, collapse behavior, search behavior
+  - UI toggles: theme, showPaths, collapse behavior, search behavior (And/Or)
 */
 const state = {
   /** @type {LoadedFile[]} */
@@ -165,6 +169,11 @@ const state = {
   viewModeByFileId: {},
 
   searchQuery: '',
+  // "All records" terms to highlight in the record on screen. Set when the view
+  // is drawn, and empty when the filter matches no record.
+  recordFilterTerms: [],
+  // How a search with several terms matches: 'or' (any) or 'and' (every)
+  searchMatchMode: 'or',
   includeCollapsedInSearch: false,
   showPaths: false,
   showRaw: false,
@@ -221,6 +230,33 @@ function makeDebouncedInputHandler(fn, waitMs) {
     window.clearTimeout(t);
     t = window.setTimeout(() => fn(value), waitMs);
   };
+}
+
+/**
+ * The terms in a search or filter box: split on commas, trimmed, lower case,
+ * with empty and repeated ones left out.
+ * @param {string} text
+ * @returns {string[]}
+ */
+function parseSearchTerms(text) {
+  const terms = String(text || '')
+    .split(',')
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  return [...new Set(terms)];
+}
+
+/**
+ * Whether texts, taken together, satisfy the terms: any term in "Or" mode,
+ * every term in "And" mode. Each term may be found in a different text.
+ * @param {string[]} texts lower case
+ * @param {string[]} terms from parseSearchTerms
+ */
+function textsMatch(texts, terms) {
+  const found = (term) => texts.some((t) => t.includes(term));
+  return state.searchMatchMode === 'and'
+    ? terms.every(found)
+    : terms.some(found);
 }
 
 function formatBytes(bytes) {
@@ -358,7 +394,7 @@ function writeThemePreference(theme) {
   }
 }
 
-const RECORD_SEARCH_PLACEHOLDER = 'Search this record…';
+const RECORD_SEARCH_PLACEHOLDER = 'Search this record… e.g. open, high';
 const DATASET_SEARCH_PLACEHOLDER =
   'Dataset: use the filter box above (templates do not apply)';
 
@@ -463,6 +499,14 @@ function init() {
     state.globalSearch.results = [];
     if (els.globalSearchInput) els.globalSearchInput.value = '';
     renderGlobalSearch();
+  });
+
+  [els.matchModeViewer, els.matchModeGlobal].forEach((group) => {
+    group.addEventListener('change', (e) => {
+      setSearchMatchMode(e.target.value);
+      refreshGlobalSearch();
+      rerunViewerSearch();
+    });
   });
 
   els.includeCollapsedToggle.addEventListener('change', () => {
@@ -650,6 +694,9 @@ function init() {
 
   initTheme();
 
+  // Also undoes a choice the browser restored after a reload
+  setSearchMatchMode(state.searchMatchMode);
+
   renderFileList();
   renderViewer();
   syncViewerControlsEnabled();
@@ -657,6 +704,41 @@ function init() {
   // Global Search (left panel) initial state
   syncGlobalSearchEnabled();
   renderGlobalSearch();
+}
+
+/**
+ * Set the And/Or choice and show it on both copies of the toggle.
+ * @param {string} mode 'or' or 'and'
+ */
+function setSearchMatchMode(mode) {
+  state.searchMatchMode = mode === 'and' ? 'and' : 'or';
+  [els.matchModeViewer, els.matchModeGlobal].forEach((group) => {
+    group.querySelectorAll('input').forEach((input) => {
+      input.checked = input.value === state.searchMatchMode;
+    });
+  });
+}
+
+/**
+ * Apply a changed And/Or choice to the viewer. The record search only moves its
+ * highlights, so open sections stay open. The view is redrawn only when a filter
+ * holds several terms, as nothing else can change what a filter lists.
+ */
+function rerunViewerSearch() {
+  if (!getActiveFile() || state.showRaw) return;
+
+  const tableFilter = els.viewer.querySelector('.table-filter');
+  const filtering = [els.recordFilter, els.datasetFilter, tableFilter].some(
+    (box) => box && !box.disabled && parseSearchTerms(box.value).length > 1,
+  );
+  if (!filtering) {
+    applySearchToViewer();
+    return;
+  }
+
+  // A changed table filter starts again at the first page
+  if (tableFilter) getTableUi(state.activeFileId).page = 0;
+  renderViewer();
 }
 
 /**
@@ -852,6 +934,7 @@ function applyViewerMode(datasetMode, tableMode = false) {
   if (els.includeCollapsedLabel) {
     els.includeCollapsedLabel.hidden = noRecordSearch;
   }
+  els.matchModeViewer.hidden = state.showRaw; // Raw JSON has nothing to search
   if (els.recordPicker) els.recordPicker.hidden = noRecordSearch;
   if (els.recordFilterGroup) els.recordFilterGroup.hidden = noRecordSearch;
   if (els.pathLabel) els.pathLabel.hidden = tableMode;
@@ -876,6 +959,7 @@ function syncViewerControlsEnabled() {
   els.includeCollapsedToggle.disabled = !hasFile;
   els.pathToggle.disabled = !hasFile;
   els.rawToggle.disabled = !hasFile;
+  els.matchModeViewer.disabled = !hasFile;
 
   // recordSelect will be enabled in renderViewer if there are multiple records
   els.recordSelect.disabled = true;
@@ -901,6 +985,7 @@ function clearAll() {
   state.tableUiByFileId = {};
 
   state.searchQuery = '';
+  setSearchMatchMode('or');
   state.includeCollapsedInSearch = false;
   state.showPaths = false;
   state.showRaw = false;
@@ -1029,6 +1114,7 @@ function syncGlobalSearchEnabled() {
   const hasFiles = state.files.length > 0;
   if (els.globalSearchInput) els.globalSearchInput.disabled = !hasFiles;
   if (els.globalSearchClearBtn) els.globalSearchClearBtn.disabled = !hasFiles;
+  els.matchModeGlobal.disabled = !hasFiles;
 }
 
 /**
@@ -1048,8 +1134,8 @@ function renderGlobalSearch() {
   els.globalSearchPanel.hidden = !open;
   els.globalSearchAction.textContent = open ? 'Close' : 'Open';
 
-  // Meta text
-  const q = (state.globalSearch.query || '').trim();
+  // Meta text. Commas alone are not a search.
+  const q = parseSearchTerms(state.globalSearch.query).length > 0;
   const results = Array.isArray(state.globalSearch.results)
     ? state.globalSearch.results
     : [];
@@ -1206,20 +1292,30 @@ function onGlobalHitActivate(el) {
 
   rows.forEach((row) => {
     row.classList.add('is-hit');
-    highlightTextInElement(row.querySelector(':scope > .v'), query, false);
+    highlightTextInElement(
+      row.querySelector(':scope > .v'),
+      parseSearchTerms(query),
+      false,
+    );
   });
 }
 
 /**
- * Open whatever is closed around the first value that holds the query, and
- * scroll to it.
+ * Open whatever is closed around the first value that holds a term, and scroll
+ * to it. In "And" mode this is done for every term, so that the record search
+ * finds them all on screen.
  * @param {string} query
- * @returns {Element[]} the rows whose value holds the query
+ * @returns {Element[]} the rows whose value holds a term
  */
 function revealMatch(query) {
-  const needle = query.toLowerCase();
-  if (!needle) return [];
+  const terms = parseSearchTerms(query);
+  if (!terms.length) return [];
   buildAllLazy(els.viewer);
+
+  const valueHolds = (row, term) =>
+    Array.from(row.querySelector(':scope > .v').childNodes)
+      .filter((node) => !node.classList?.contains('path-hint'))
+      .some((node) => node.textContent.toLowerCase().includes(term));
 
   // Only rows holding a value of their own, not the rows around nested ones
   const rows = Array.from(els.viewer.querySelectorAll('.kv')).filter((row) => {
@@ -1227,18 +1323,45 @@ function revealMatch(query) {
     if (!value || value.querySelector('.kv, [data-value-collapsible]')) {
       return false;
     }
-    return Array.from(value.childNodes)
-      .filter((node) => !node.classList?.contains('path-hint'))
-      .some((node) => node.textContent.toLowerCase().includes(needle));
+    return terms.some((term) => valueHolds(row, term));
   });
   if (!rows.length) return rows;
 
-  for (let el = rows[0]; el !== els.viewer; el = el.parentElement) {
+  const targets =
+    state.searchMatchMode === 'and'
+      ? terms.map((term) => rows.find((row) => valueHolds(row, term)))
+      : [rows[0]];
+  targets.filter(Boolean).forEach(openAround);
+  rows[0].scrollIntoView({ block: 'center' });
+  return rows;
+}
+
+/**
+ * Open every closed section and value around an element, itself included.
+ * @param {Element} target inside the viewer
+ */
+function openAround(target) {
+  for (let el = target; el !== els.viewer; el = el.parentElement) {
     if (el.dataset.open !== 'false') continue;
     el.querySelector('.card-header-button, [data-toggle-value]')?.click();
   }
-  rows[0].scrollIntoView({ block: 'center' });
-  return rows;
+}
+
+/**
+ * Open whatever hides a term found in the labels and values of the given rows.
+ * @param {Element[]} rows
+ * @param {string[]} terms from parseSearchTerms
+ */
+function openMatches(rows, terms) {
+  rows.forEach((row) => {
+    getTextNodes(row, false).forEach((node) => {
+      const parent = node.parentElement;
+      // Not the words on the Show/Hide buttons themselves
+      if (parent.closest('button')) return;
+      const text = node.nodeValue.toLowerCase();
+      if (terms.some((term) => text.includes(term))) openAround(parent);
+    });
+  });
 }
 
 /**
@@ -1249,8 +1372,8 @@ function revealMatch(query) {
  * @param {string} query
  */
 function globalSearchAll(query) {
-  const q = (query || '').trim().toLowerCase();
-  if (!q) return [];
+  const terms = parseSearchTerms(query);
+  if (!terms.length) return [];
 
   const results = [];
 
@@ -1264,7 +1387,7 @@ function globalSearchAll(query) {
       const arr = /** @type {any[]} */ (json);
       for (let rowIndex = 0; rowIndex < arr.length; rowIndex++) {
         const row = arr[rowIndex];
-        const hit = findFirstHit(row, q);
+        const hit = findFirstHit(row, terms);
         if (!hit) continue;
 
         results.push({
@@ -1287,7 +1410,7 @@ function globalSearchAll(query) {
     const records = (pack && pack.records) || [];
     for (let i = 0; i < records.length; i++) {
       const rec = records[i];
-      const hit = findFirstHit(rec, q);
+      const hit = findFirstHit(rec, terms);
       if (!hit) continue;
 
       results.push({
@@ -1323,17 +1446,22 @@ function safeBuildLabel(recordType, rec, idx) {
 }
 
 /**
- * Find the first matching value in an object/array tree.
- * Reads every value until it finds one.
+ * Find the first value in an object/array tree that holds a term, if the tree
+ * as a whole matches: any term in "Or" mode, every term (in any values) in
+ * "And" mode. Stops reading as soon as the answer is known.
  * @param {any} obj
- * @param {string} needleLower
+ * @param {string[]} terms from parseSearchTerms
  * @returns {{ path: string, preview: string } | null}
  */
-function findFirstHit(obj, needleLower) {
+function findFirstHit(obj, terms) {
   function clip(s, max = 90) {
     const str = String(s);
     return str.length > max ? str.slice(0, max - 1) + '…' : str;
   }
+
+  const needAll = state.searchMatchMode === 'and';
+  const missing = new Set(terms);
+  let first = null;
 
   // A list of values still to read instead of recursion, which very deeply
   // nested data would overflow. Children go on in reverse to be read in order.
@@ -1345,14 +1473,15 @@ function findFirstHit(obj, needleLower) {
 
     const t = typeof v;
 
-    if (t === 'string') {
-      if (v.toLowerCase().includes(needleLower)) {
-        return { path, preview: clip(v) };
+    if (t === 'string' || t === 'number' || t === 'boolean') {
+      const lower = String(v).toLowerCase();
+      for (const term of missing) {
+        if (!lower.includes(term)) continue;
+        first ??= { path, preview: t === 'string' ? clip(v) : String(v) };
+        if (!needAll) return first;
+        missing.delete(term);
       }
-    } else if (t === 'number' || t === 'boolean') {
-      if (String(v).toLowerCase().includes(needleLower)) {
-        return { path, preview: String(v) };
-      }
+      if (!missing.size) return first;
     } else if (Array.isArray(v)) {
       for (let i = v.length - 1; i >= 0; i--) {
         pending.push([v[i], `${path}[${i}]`]);
@@ -1370,16 +1499,16 @@ function findFirstHit(obj, needleLower) {
 }
 
 /**
- * Positions of the records that have a value containing the text, in order.
- * Reads values only, like Global search, so the two agree.
+ * Positions of the records whose values match the terms, in order. Reads
+ * values only, like Global search, so the two agree.
  * @param {any[]} records
- * @param {string} needleLower
+ * @param {string[]} terms from parseSearchTerms
  * @returns {number[]}
  */
-function findMatchingRecordIndexes(records, needleLower) {
+function findMatchingRecordIndexes(records, terms) {
   const found = [];
   records.forEach((rec, i) => {
-    if (findFirstHit(rec, needleLower)) found.push(i);
+    if (findFirstHit(rec, terms)) found.push(i);
   });
   return found;
 }
@@ -1395,6 +1524,7 @@ let recordOptionsSource = null;
 
 /** Render main viewer based on active file and toggle state. */
 function renderViewer() {
+  state.recordFilterTerms = [];
   // A redraw replaces every body that was waiting to be built
   lazyBuilders.clear();
   els.searchStatus.textContent = '';
@@ -1551,17 +1681,20 @@ function renderViewer() {
         // The all-records filter narrows the list. With no text, or no match,
         // every record is listed.
         const filterText = state.recordFilterByFileId[lf.id] || '';
-        const filterNeedle = filterText.toLowerCase();
-        const matches = filterNeedle
-          ? findMatchingRecordIndexes(records, filterNeedle)
+        const terms = parseSearchTerms(filterText);
+        const matches = terms.length
+          ? findMatchingRecordIndexes(records, terms)
           : [];
+        // What the list depends on, for the rebuild check below
+        const filterKey = `${state.searchMatchMode}:${terms.join(',')}`;
         const listed = matches.length ? matches : records.map((_, i) => i);
+        state.recordFilterTerms = matches.length ? terms : [];
 
         els.recordFilter.disabled = false;
         if (els.recordFilter.value.trim() !== filterText) {
           els.recordFilter.value = filterText;
         }
-        if (!filterNeedle) {
+        if (!terms.length) {
           els.recordFilterStatus.textContent = '';
         } else if (matches.length) {
           els.recordFilterStatus.textContent = `${matches.length} of ${records.length} records`;
@@ -1583,7 +1716,7 @@ function renderViewer() {
           built?.file !== lf ||
           built.templateId !== state.activeTemplateId ||
           built.templateCount !== state.templates.length ||
-          built.filter !== filterNeedle
+          built.filter !== filterKey
         ) {
           // Multi-record labels: template-aware + match-aware. Each keeps its
           // number in the whole file, not its place in the filtered list.
@@ -1607,7 +1740,7 @@ function renderViewer() {
             file: lf,
             templateId: state.activeTemplateId,
             templateCount: state.templates.length,
-            filter: filterNeedle,
+            filter: filterKey,
           };
         }
 
@@ -1674,7 +1807,13 @@ function renderViewer() {
 
     // Restore UI values (so switching modes doesn't wipe what the user typed)
     const dsEntry = state.datasetUiByFileId[lf.id];
-    if (els.datasetFilter) els.datasetFilter.value = dsEntry.filter || '';
+    // Written only when it differs, so a space typed between words stays
+    if (
+      els.datasetFilter &&
+      els.datasetFilter.value.trim() !== (dsEntry.filter || '')
+    ) {
+      els.datasetFilter.value = dsEntry.filter || '';
+    }
     if (els.datasetJump) {
       els.datasetJump.value =
         dsEntry.lastJumpInput ||
@@ -1848,13 +1987,12 @@ function isLargeFlatArrayDataset(json) {
 }
 
 function rowMatchesFilter(row, filter) {
-  if (!filter) return true;
+  const terms = parseSearchTerms(filter);
+  if (!terms.length) return true;
   if (!row || typeof row !== 'object') return false;
 
-  const f = filter.toLowerCase();
-
-  // Cheap and useful: common “identity” fields first
-  const candidates = [
+  // Identity fields, which are searched even when they are not plain values
+  const texts = [
     pickFirst(row, ['Id', 'id', 'ID']),
     pickFirst(row, ['Number', 'number', 'No', 'no', 'code', 'Code']),
     pickFirst(row, ['Title', 'title', 'Name', 'name', 'Subject', 'subject']),
@@ -1864,18 +2002,15 @@ function rowMatchesFilter(row, filter) {
     .filter((v) => v != null)
     .map((v) => toText(v).toLowerCase());
 
-  if (candidates.some((t) => t.includes(f))) return true;
-
-  // Fall back: scan primitive fields only (avoid stringify the whole thing)
-  for (const k of Object.keys(row)) {
-    const v = row[k];
-    if (v == null) continue;
-    if (typeof v === 'string' && v.toLowerCase().includes(f)) return true;
-    if (typeof v === 'number' && String(v).includes(filter)) return true;
-    if (typeof v === 'boolean' && String(v).includes(f)) return true;
+  // Plus primitive fields only (avoid stringify the whole thing)
+  for (const v of Object.values(row)) {
+    const t = typeof v;
+    if (t === 'string' || t === 'number' || t === 'boolean') {
+      texts.push(String(v).toLowerCase());
+    }
   }
 
-  return false;
+  return textsMatch(texts, terms);
 }
 
 function buildDatasetSummary(arr) {
@@ -4032,7 +4167,7 @@ function wireViewerInteractions(root = els.viewer) {
   // With "Include collapsed" off, search marks only what is on screen, so it
   // runs again when something opens or closes
   const refreshSearch = () => {
-    if (state.searchQuery && !state.includeCollapsedInSearch) {
+    if (recordSearchTerms().length && !state.includeCollapsedInSearch) {
       applySearchToViewer();
     }
   };
@@ -4084,11 +4219,23 @@ function wireViewerInteractions(root = els.viewer) {
 }
 
 /**
+ * The terms to highlight in the record on screen: those in "This record", or
+ * while that is empty, those in "All records".
+ * @returns {string[]}
+ */
+function recordSearchTerms() {
+  const own = parseSearchTerms(state.searchQuery);
+  return own.length ? own : state.recordFilterTerms;
+}
+
+/**
  * Apply search styling to the currently rendered viewer.
  * Works for any template that renders .kv rows (Issue + Generic today).
- * - Matches label OR value text (case-insensitive)
+ * - Matches label OR value text (case-insensitive) against any search term
+ * - "And" mode with several terms: marks nothing unless every term is found
  * - Highlights hits, dims non-hits
- * - "Include collapsed" on: builds everything, then searches all of it
+ * - "Include collapsed" on: builds everything, searches all of it, and opens
+ *   whatever holds a match
  * - "Include collapsed" off: searches only the text that is on screen
  * - Marks section headers when matches exist inside (when include collapsed is on)
  */
@@ -4103,15 +4250,14 @@ function applySearchToViewer() {
     return;
   }
 
-  const q = (state.searchQuery || '').trim();
-  if (!q) {
+  const terms = recordSearchTerms();
+  if (!terms.length) {
     clearSearchMarks();
     clearTextHighlights();
     clearSectionMarks();
     return;
   }
 
-  const needle = q.toLowerCase();
   const includeCollapsed = Boolean(state.includeCollapsedInSearch);
 
   // Start clean each time to avoid stacking <mark> tags
@@ -4132,27 +4278,46 @@ function applySearchToViewer() {
       .join('');
   };
 
-  rows.forEach((row) => {
-    // If we are NOT including collapsed content, skip rows not currently visible.
-    if (!includeCollapsed && !isElementVisible(row)) return;
+  // If we are NOT including collapsed content, skip rows not currently visible
+  const searched = Array.from(rows)
+    .filter((row) => includeCollapsed || isElementVisible(row))
+    .map((row) => {
+      const k = row.querySelector('.k');
+      const v = row.querySelector('.v');
+      const texts = [textOf(k).toLowerCase(), textOf(v).toLowerCase()];
+      return { row, k, v, texts };
+    });
 
-    const k = row.querySelector('.k');
-    const v = row.querySelector('.v');
+  // With one term, rows that miss it are dimmed as usual
+  const recordMisses =
+    terms.length > 1 &&
+    !textsMatch(
+      searched.flatMap((s) => s.texts),
+      terms,
+    );
 
-    const labelText = textOf(k).toLowerCase();
-    const valueText = textOf(v).toLowerCase();
+  if (!recordMisses) {
+    const hits = searched.filter(({ row, texts }) => {
+      const hit = terms.some((term) => texts.some((t) => t.includes(term)));
+      row.classList.toggle('is-hit', hit);
+      row.classList.toggle('is-dim', !hit);
+      return hit;
+    });
 
-    const hit = labelText.includes(needle) || valueText.includes(needle);
-
-    row.classList.toggle('is-hit', hit);
-    row.classList.toggle('is-dim', !hit);
+    // Opened before highlighting: opening JSON redraws it, which drops marks
+    if (includeCollapsed) {
+      openMatches(
+        hits.map(({ row }) => row),
+        terms,
+      );
+    }
 
     // Highlight matched fragments in label/value text (but only for hits)
-    if (hit) {
-      if (k) highlightTextInElement(k, q, !includeCollapsed);
-      if (v) highlightTextInElement(v, q, !includeCollapsed);
-    }
-  });
+    hits.forEach(({ k, v }) => {
+      if (k) highlightTextInElement(k, terms, !includeCollapsed);
+      if (v) highlightTextInElement(v, terms, !includeCollapsed);
+    });
+  }
 
   // If include-collapsed is on, mark section headers that contain hits
   if (includeCollapsed) {
@@ -4255,15 +4420,14 @@ function getTextNodes(el, visibleOnly) {
 }
 
 /**
- * Highlight occurrences of query inside an element, without touching nested elements
- * like links and buttons. This avoids breaking controls.
+ * Highlight occurrences of the terms inside an element, without touching nested
+ * elements like links and buttons. This avoids breaking controls.
  * @param {Element} el
- * @param {string} query
+ * @param {string[]} terms from parseSearchTerms
  * @param {boolean} visibleOnly
  */
-function highlightTextInElement(el, query, visibleOnly) {
-  const q = (query || '').trim();
-  if (!q) return;
+function highlightTextInElement(el, terms, visibleOnly) {
+  if (!terms.length) return;
 
   // Do not highlight inside these, it can break behavior or semantics
   const blockedTags = new Set([
@@ -4287,34 +4451,40 @@ function highlightTextInElement(el, query, visibleOnly) {
 
   if (!nodes.length) return;
 
-  const qLower = q.toLowerCase();
+  // One pass for all terms, longest first, so that a term inside another does
+  // not split it. Escaped: what the user typed is never a pattern.
+  const pattern = new RegExp(
+    [...terms]
+      .sort((a, b) => b.length - a.length)
+      .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+      .join('|'),
+    'gi',
+  );
 
   nodes.forEach((textNode) => {
     const text = textNode.nodeValue || '';
-    const lower = text.toLowerCase();
-    const idx = lower.indexOf(qLower);
-    if (idx === -1) return;
+    const matches = Array.from(text.matchAll(pattern));
+    if (!matches.length) return;
 
     // Split and wrap all matches (not just the first)
     const frag = document.createDocumentFragment();
     let start = 0;
 
-    while (true) {
-      const i = lower.indexOf(qLower, start);
-      if (i === -1) break;
-
+    for (const match of matches) {
       // Text before match
-      if (i > start) {
-        frag.appendChild(document.createTextNode(text.slice(start, i)));
+      if (match.index > start) {
+        frag.appendChild(
+          document.createTextNode(text.slice(start, match.index)),
+        );
       }
 
       // Matched text wrapped in <mark>
       const mark = document.createElement('mark');
       mark.className = 'jtf-mark';
-      mark.textContent = text.slice(i, i + q.length);
+      mark.textContent = match[0];
       frag.appendChild(mark);
 
-      start = i + q.length;
+      start = match.index + match[0].length;
     }
 
     // Remaining text after last match
@@ -4814,10 +4984,13 @@ function isColumnShown(column, ui) {
 function tableRowOrder(records, shown, ui) {
   let order = records.map((_, i) => i);
 
-  const needle = ui.filter.toLowerCase();
-  if (needle) {
+  const terms = parseSearchTerms(ui.filter);
+  if (terms.length) {
     order = order.filter((i) =>
-      shown.some((c) => c.text(records[i]).toLowerCase().includes(needle)),
+      textsMatch(
+        shown.map((c) => c.text(records[i]).toLowerCase()),
+        terms,
+      ),
     );
   }
 
@@ -4928,7 +5101,8 @@ function showTableView(fileId, records) {
   els.viewer.innerHTML = `
     <div class="table-view">
       <div class="table-tools">
-        <input type="search" class="table-filter" placeholder="Filter rows..."
+        <input type="search" class="table-filter" placeholder="Filter rows… e.g. open, high"
+          title="Separate terms with commas. Or / And chooses whether any or every term must match."
           aria-label="Filter table rows" autocomplete="off" />
         <button type="button" class="mini-btn table-columns-btn"
           aria-expanded="false" aria-controls="tableColumns">Columns</button>
@@ -4981,7 +5155,7 @@ function showTableView(fileId, records) {
     const range = pageRows.length
       ? `Rows ${first + 1}–${first + pageRows.length} of ${order.length}`
       : 'Rows 0 of 0';
-    count.textContent = ui.filter
+    count.textContent = parseSearchTerms(ui.filter).length
       ? `${range} matches (${records.length} total)`
       : range;
 

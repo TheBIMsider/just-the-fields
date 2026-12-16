@@ -151,13 +151,21 @@
               <input
                 id="globalSearchInput"
                 type="search"
-                placeholder="Search across all uploaded files..."
+                placeholder="Search all files… e.g. open, high"
+                title="Separate terms with commas. Or / And chooses whether any or every term must match."
                 autocomplete="off"
                 disabled
               />
             </label>
 
             <div class="global-search-actions">
+              <fieldset id="matchModeGlobal" class="match-mode" disabled
+                title="For searches with several terms separated by commas. Or: any term. And: every term.">
+                <legend class="sr-only">Match search terms</legend>
+                <span class="search-tag" aria-hidden="true">Match</span>
+                <label><input type="radio" name="matchModeGlobal" value="or" checked autocomplete="off" /> Or</label>
+                <label><input type="radio" name="matchModeGlobal" value="and" autocomplete="off" /> And</label>
+              </fieldset>
               <button
                 id="globalSearchClearBtn"
                 class="mini-btn"
@@ -277,14 +285,14 @@
               class="search-wrap search-group record-filter"
               id="recordFilterGroup"
               for="recordFilter"
-              title="Narrow the Record list to the records that contain this text. Searches every record in this file."
+              title="Narrow the Record list to the records that contain this text. Separate terms with commas. Searches every record in this file, and highlights the matches in the record on screen while This record is empty."
             >
               <span class="search-tag">All records</span>
 
               <input
                 id="recordFilter"
                 type="search"
-                placeholder="Find records…"
+                placeholder="Find records… e.g. open, high"
                 autocomplete="off"
                 disabled
               />
@@ -297,6 +305,14 @@
               aria-live="polite"
             ></span>
 
+            <fieldset id="matchModeViewer" class="match-mode" disabled
+              title="For searches with several terms separated by commas. Or: any term. And: every term.">
+              <legend class="sr-only">Match search terms</legend>
+              <span class="search-tag" aria-hidden="true">Match</span>
+              <label><input type="radio" name="matchModeViewer" value="or" checked autocomplete="off" /> Or</label>
+              <label><input type="radio" name="matchModeViewer" value="and" autocomplete="off" /> And</label>
+            </fieldset>
+
             <div id="datasetBar" class="dataset-bar" hidden>
               <div class="dataset-title">Dataset</div>
 
@@ -305,10 +321,10 @@
                 <input
                   id="datasetFilter"
                   type="search"
-                  placeholder="Filter rows..."
+                  placeholder="Filter rows… e.g. open, high"
                   autocomplete="off"
                   disabled
-                  title="Filter dataset rows. This is the main way to explore large datasets beyond the first page."
+                  title="Filter dataset rows. Separate terms with commas. This is the main way to explore large datasets beyond the first page."
                 />
               </label>
 
@@ -356,14 +372,14 @@
               class="search-wrap search-group record-search"
               id="recordSearchGroup"
               for="searchInput"
-              title="Search within the record on screen only. To search all records, use Global search in the left panel. In Dataset mode, use the filter above."
+              title="Search within the record on screen only. Separate terms with commas. To search all records, use Global search in the left panel. In Dataset mode, use the filter above."
             >
               <span class="search-tag">This record</span>
 
               <input
                 id="searchInput"
                 type="search"
-                placeholder="Search this record…"
+                placeholder="Search this record… e.g. open, high"
                 autocomplete="off"
                 disabled
               />
