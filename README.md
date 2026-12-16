@@ -54,7 +54,7 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
 <figure style="margin-bottom: 24px;">
   <img
     width="1920"
-    height="1080"
+    height="993"
     alt="Dataset view in light mode"
     src="landing/assets/JTF_D_LM.png"
   />
@@ -66,7 +66,7 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
 <figure>
   <img 
     width="1920" 
-    height="1079" 
+    height="1080" 
     alt="Record mode view in dark mode"
     src="landing/assets/JTF_R_DM.png"
   />
@@ -78,7 +78,7 @@ Mockaroo provides free sample data generation (up to 1,000 rows), which made it 
 <figure style="margin-top: 24px;">
   <img
     width="1920"
-    height="1079"
+    height="1080"
     alt="Table mode view in light mode"
     src="landing/assets/JTF_T_SM.png"
   />
@@ -181,7 +181,7 @@ You can override the mode at any time.
 
 ## Viewer search and Raw JSON
 
-Viewer search highlights matches in the record you are looking at and keeps your open sections open.
+**This record** highlights matches in the record you are looking at and keeps your open sections open. **All records** narrows the Record list to the records that match.
 
 - With **Include collapsed** off, it finds only what is on screen
 - With **Include collapsed** on, it also searches everything inside collapsed sections, and opens the ones that hold a match
@@ -202,7 +202,7 @@ Global search lets you find values **across all uploaded JSON files**, regardles
 
 Global search is designed for discovery:
 use it to answer “where does this value exist?”
-and then use the main viewer search to inspect it in context.
+and then use **This record** to inspect it in context.
 
 ---
 
